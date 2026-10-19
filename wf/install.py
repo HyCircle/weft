@@ -14,16 +14,30 @@ ENTRY_DIRS = {"cc": ".claude", "codex": ".agents"}
 
 
 def _skills_entry(root: Path, dirname: str) -> None:
-    """建 <dirname>/skills → ../.workflow/kit/skills 相对软链;已有别的内容时不动并提示。"""
-    entry, target = root / dirname / "skills", "../.workflow/kit/skills"
-    if entry.is_symlink() and os.readlink(entry) == target:
-        return
-    if entry.exists() or entry.is_symlink():
-        print(f"⚠ {entry} 已存在且不是本工作流的入口,未改动;需要时手动改为指向 {target} 的软链")
-        return
-    entry.parent.mkdir(exist_ok=True)
-    entry.symlink_to(target)
-    print(f"✓ {dirname}/skills → {target}")
+    """<dirname>/skills 是项目自己的目录:kit 每个技能在里面有一条相对软链,项目自有的技能与它们并存。
+
+    wf 只管指向 kit 的软链:补上新技能,删掉 kit 里已没有的;其余条目不动,与 kit 技能同名时提示。
+    """
+    entry, kit = root / dirname / "skills", "../../.workflow/kit/skills"
+    if entry.is_symlink():
+        if os.readlink(entry) != "../.workflow/kit/skills":
+            print(f"⚠ {entry} 是指向别处的软链,未改动;需要时改为目录,再重跑 wf init")
+            return
+        entry.unlink()
+    entry.mkdir(parents=True, exist_ok=True)
+    for link in entry.iterdir():
+        if link.is_symlink() and os.readlink(link).startswith(f"{kit}/") and not link.exists():
+            link.unlink()
+            print(f"✓ {dirname}/skills/{link.name} 已移除(kit 里没有了)")
+    for skill in sorted(p.name for p in (root / ".workflow/kit/skills").iterdir() if p.is_dir()):
+        link, target = entry / skill, f"{kit}/{skill}"
+        if link.is_symlink() and os.readlink(link) == target:
+            continue
+        if link.exists() or link.is_symlink():
+            print(f"⚠ {dirname}/skills/{skill} 已被项目占用,kit 的同名技能未链接")
+            continue
+        link.symlink_to(target)
+        print(f"✓ {dirname}/skills/{skill} → {target}")
 
 
 def _exclude(root: Path, track: bool, dirs: list[str]) -> None:

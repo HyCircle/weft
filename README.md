@@ -201,8 +201,8 @@ your-project/
 │   ├── patterns/                    # 手册，cleaning 合入时创建
 │   ├── workflow.env                 # 本机配置
 │   └── scratchpad/                  # 临时产物（含 runs/、_archive/）
-├── .claude/skills → ../.workflow/kit/skills   # --backends cc
-└── .agents/skills → ../.workflow/kit/skills   # --backends codex
+├── .claude/skills/<技能> → ../../.workflow/kit/skills/<技能>   # --backends cc
+└── .agents/skills/<技能> → ../../.workflow/kit/skills/<技能>   # --backends codex
 ```
 
 ### track 和 no-track
@@ -220,13 +220,13 @@ no-track 模式下 ADR 只存在本机，丢了就没了。换模式时重跑 `w
 
 | 值 | 建什么 |
 |---|---|
-| `cc`（默认） | `.claude/skills` 软链 |
-| `codex` | `.agents/skills` 软链 |
+| `cc`（默认） | `.claude/skills/` 下每个技能一条软链 |
+| `codex` | `.agents/skills/` 下每个技能一条软链 |
 | `cursor` | Cursor 能读 `.claude`/`.agents`，不单独建入口；只选 cursor 时借用 `.claude/skills` |
 
-skill 真源只有一份（`.workflow/kit/skills`），各入口都是指向它的相对软链。入口位置已有别的内容时 `wf init` 不覆盖，只提示。
+skill 真源只有一份（`.workflow/kit/skills`）。入口目录归项目所有，kit 的每个技能在里面有一条相对软链；项目自己的技能直接放进同一目录。重跑 `wf init` 只管指向 kit 的软链：补上新技能、删掉 kit 里已没有的，项目的条目不动；与 kit 技能同名时保留项目的并提示。
 
-没有卸载命令。手动卸载：删 `.workflow/kit/`（或整个 `.workflow/`）、`.claude/skills`、`.agents/skills`，再删掉 `.git/info/exclude` 里 `ai-workflow BEGIN` 到 `END` 之间的内容。
+没有卸载命令。手动卸载：删 `.workflow/kit/`（或整个 `.workflow/`）、`.claude/skills`、`.agents/skills` 里指向 kit 的软链，再删掉 `.git/info/exclude` 里 `ai-workflow BEGIN` 到 `END` 之间的内容。
 
 ---
 

@@ -201,8 +201,8 @@ your-project/
 │   ├── patterns/                    # playbooks, created when cleaning merges the first one
 │   ├── workflow.env                 # local config
 │   └── scratchpad/                  # scratch outputs (including runs/ and _archive/)
-├── .claude/skills → ../.workflow/kit/skills   # --backends cc
-└── .agents/skills → ../.workflow/kit/skills   # --backends codex
+├── .claude/skills/<skill> → ../../.workflow/kit/skills/<skill>   # --backends cc
+└── .agents/skills/<skill> → ../../.workflow/kit/skills/<skill>   # --backends codex
 ```
 
 ### track vs. no-track
@@ -220,13 +220,13 @@ In no-track mode your ADRs exist only on your machine; if you lose them, they're
 
 | Value | What it creates |
 |---|---|
-| `cc` (default) | `.claude/skills` symlink |
-| `codex` | `.agents/skills` symlink |
+| `cc` (default) | one symlink per skill under `.claude/skills/` |
+| `codex` | one symlink per skill under `.agents/skills/` |
 | `cursor` | Cursor reads `.claude`/`.agents`, so no entry of its own; if cursor is the only backend, it borrows `.claude/skills` |
 
-There is one source for the skills (`.workflow/kit/skills`), and every entry is a relative symlink to it. If something else already sits where an entry would go, `wf init` leaves it alone and tells you.
+There is one source for the skills (`.workflow/kit/skills`). The entry directory belongs to the project: each kit skill gets a relative symlink in it, and the project's own skills go in the same directory. Rerunning `wf init` only manages the symlinks that point into the kit: it adds new skills and removes ones the kit no longer has, and leaves the project's entries alone; if a project entry has the same name as a kit skill, the project's wins and `wf init` tells you.
 
-There's no uninstall command. To remove it by hand, delete `.workflow/kit/` (or all of `.workflow/`), `.claude/skills`, and `.agents/skills`. Then remove the lines from `ai-workflow BEGIN` to `END` in `.git/info/exclude`.
+There's no uninstall command. To remove it by hand, delete `.workflow/kit/` (or all of `.workflow/`) and the symlinks into the kit under `.claude/skills` and `.agents/skills`. Then remove the lines from `ai-workflow BEGIN` to `END` in `.git/info/exclude`.
 
 ---
 

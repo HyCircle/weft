@@ -144,19 +144,29 @@ def test_ask_role_alias_and_out(fake, repo, monkeypatch):
 
 
 def test_init_projects_kit_entries_and_exclude(repo, capsys):
-    (repo / ".agents/skills").mkdir(parents=True)  # 项目自有内容不被覆盖
+    (repo / ".agents/skills/mine").mkdir(parents=True)  # 项目自有技能
+    (repo / ".agents/skills/mine/SKILL.md").write_text("项目技能\n")
+    (repo / ".agents/skills/bs").mkdir()  # 与 kit 技能同名
+    (repo / ".claude").mkdir()
+    (repo / ".claude/skills").symlink_to("../.workflow/kit/skills")  # 旧版整目录入口
     assert main(["init", str(repo), "--backends", "cc,codex,cursor"]) == 0
+    (repo / ".claude/skills/gone").symlink_to("../../.workflow/kit/skills/gone")  # kit 里已删掉的技能
     assert main(["init", str(repo), "--backends", "cc,codex,cursor"]) == 0
     assert (repo / ".workflow/kit/skills/planner/SKILL.md").is_file()
     assert (repo / ".workflow/workflow.env").is_file() and (repo / "AGENTS.md").is_file()
-    assert os.readlink(repo / ".claude/skills") == "../.workflow/kit/skills"
-    assert (repo / ".claude/skills/holistic/SKILL.md").is_file()
-    assert not (repo / ".agents/skills").is_symlink()
-    assert "未改动" in capsys.readouterr().out
+    claude = repo / ".claude/skills"
+    assert not claude.is_symlink() and not (claude / "gone").is_symlink()
+    assert os.readlink(claude / "holistic") == "../../.workflow/kit/skills/holistic"
+    assert (claude / "holistic/SKILL.md").is_file()
+    agents = repo / ".agents/skills"
+    assert (agents / "mine/SKILL.md").read_text() == "项目技能\n"
+    assert not (agents / "bs").is_symlink() and (agents / "planner/SKILL.md").is_file()
+    out = capsys.readouterr().out
+    assert "kit 的同名技能未链接" in out and "gone 已移除" in out
     exclude = (repo / ".git/info/exclude").read_text()
     assert exclude.count("ai-workflow BEGIN") == 1
     assert "/.workflow/kit/" in exclude and "/.cursor/" in exclude
-    assert main(["init", str(repo), "--no-track"]) == 0
+    assert main(["init", str(repo), "--no-track", "--backends", "cc,codex,cursor"]) == 0
     exclude = (repo / ".git/info/exclude").read_text()
     assert "/.workflow/\n" in exclude and "/.workflow/kit/" not in exclude
     status = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True).stdout
