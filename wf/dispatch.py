@@ -16,7 +16,7 @@ from wf import KIT
 from wf.agent import call
 
 # 负责人著作的文件;worker 改动它们属越界
-PROTECTED = (".workflow/decisions", ".workflow/architecture.md", ".workflow/patterns", "AGENTS.md")
+PROTECTED = (".workflow/decisions", ".workflow/architecture.md", ".workflow/skills", ".workflow/patterns", "AGENTS.md")
 TIMEOUT_WORKER, TIMEOUT_REVIEW, TIMEOUT_TEST = 1800, 1200, 600
 
 

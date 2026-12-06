@@ -1,9 +1,12 @@
-"""wf init:把 kit 投影进目标仓的 .workflow/,建后端技能入口,写本地忽略规则。重跑即升级。"""
+"""wf init:把 kit 投影进目标仓的 .workflow/,建后端技能入口与 hook,写本地忽略规则。重跑即升级。"""
 
 from __future__ import annotations
 
+import json
 import os
+import shlex
 import shutil
+import subprocess
 from pathlib import Path
 
 from wf import KIT, SEED
@@ -11,14 +14,17 @@ from wf import KIT, SEED
 BEGIN = "# —— ai-workflow BEGIN(.workflow 投影 + 后端入口,本地忽略;wf init 生成,勿手改)——"
 END = "# —— ai-workflow END ——"
 ENTRY_DIRS = {"cc": ".claude", "codex": ".agents"}
+BACKENDS = "# backends: "  # 忽略块里记录已装后端的那一行
 
 
 def _skills_entry(root: Path, dirname: str) -> None:
-    """<dirname>/skills 是项目自己的目录:kit 每个技能在里面有一条相对软链,项目自有的技能与它们并存。
+    """<dirname>/skills 是项目自己的目录:kit 技能与 .workflow/skills 里的项目技能各有一条相对软链。
 
-    wf 只管指向 kit 的软链:补上新技能,删掉 kit 里已没有的;其余条目不动,与 kit 技能同名时提示。
+    wf 只管指向这两处的软链:补上新技能,删掉源头已没有的;其余条目不动,与它们同名时提示。
     """
-    entry, kit = root / dirname / "skills", "../../.workflow/kit/skills"
+    entry = root / dirname / "skills"
+    sources = {"../../.workflow/kit/skills": root / ".workflow/kit/skills",
+               "../../.workflow/skills": root / ".workflow/skills"}
     if entry.is_symlink():
         if os.readlink(entry) != "../.workflow/kit/skills":
             print(f"⚠ {entry} 是指向别处的软链,未改动;需要时改为目录,再重跑 wf init")
@@ -26,21 +32,66 @@ def _skills_entry(root: Path, dirname: str) -> None:
         entry.unlink()
     entry.mkdir(parents=True, exist_ok=True)
     for link in entry.iterdir():
-        if link.is_symlink() and os.readlink(link).startswith(f"{kit}/") and not link.exists():
+        if link.is_symlink() and os.readlink(link).startswith(tuple(f"{s}/" for s in sources)) and not link.exists():
             link.unlink()
-            print(f"✓ {dirname}/skills/{link.name} 已移除(kit 里没有了)")
-    for skill in sorted(p.name for p in (root / ".workflow/kit/skills").iterdir() if p.is_dir()):
-        link, target = entry / skill, f"{kit}/{skill}"
-        if link.is_symlink() and os.readlink(link) == target:
-            continue
-        if link.exists() or link.is_symlink():
-            print(f"⚠ {dirname}/skills/{skill} 已被项目占用,kit 的同名技能未链接")
-            continue
-        link.symlink_to(target)
-        print(f"✓ {dirname}/skills/{skill} → {target}")
+            print(f"✓ {dirname}/skills/{link.name} 已移除(源头已没有)")
+    for prefix, src in sources.items():
+        for skill in sorted(p.name for p in src.iterdir() if p.is_dir()) if src.is_dir() else []:
+            link, target = entry / skill, f"{prefix}/{skill}"
+            if link.is_symlink() and os.readlink(link) == target:
+                continue
+            if link.exists() or link.is_symlink():
+                print(f"⚠ {dirname}/skills/{skill} 已被占用,{target} 未链接")
+                continue
+            link.symlink_to(target)
+            print(f"✓ {dirname}/skills/{skill} → {target}")
 
 
-def _exclude(root: Path, track: bool, dirs: list[str]) -> None:
+def _ours(command: str, arg: str) -> bool:
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        return False
+    return len(words) == 3 and Path(words[0]).name == "wf" and words[1:] == ["hook", arg]
+
+
+def _hooks(root: Path, rel: str, wf: str, codex: bool) -> None:
+    """在后端的 hook 配置里登记 wf hook 的两条命令。
+
+    重跑时原位替换已有的 wf hook 条目,其他条目的位置与内容不动(Codex 按位置记录对 hook 的信任)。
+    配置文件已被 git 跟踪时不写:那是团队共享的文件,写进去的是本机路径。
+    """
+    path = root / rel
+    if subprocess.run(["git", "ls-files", "--error-unmatch", rel], cwd=root, capture_output=True).returncode == 0:
+        print(f"⚠ {rel} 已被 git 跟踪,未登记 hook;需要时手动在本机配置里加上 `{shlex.quote(wf)} hook session-start`"
+              f" 与 `{shlex.quote(wf)} hook prompt`")
+        return
+    cfg = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    hooks = cfg.setdefault("hooks", {})
+    for event, arg in (("SessionStart", "session-start"), ("UserPromptSubmit", "prompt")):
+        cmd = {"type": "command", "command": f"{shlex.quote(wf)} hook {arg}"}
+        if codex and arg == "session-start":
+            cmd["additionalContextLimit"] = 5000  # 默认 2500 token;中文的 discipline 约两千 token,留出余量
+        groups, placed = [], False
+        for g in hooks.get(event, []):
+            entries = []
+            for h in g.get("hooks", []):
+                if not _ours(h.get("command", ""), arg):
+                    entries.append(h)
+                elif not placed:
+                    entries.append(cmd)
+                    placed = True
+            if entries or not g.get("hooks"):
+                groups.append({**g, "hooks": entries})
+        if not placed:
+            groups.append({"hooks": [cmd]})
+        hooks[event] = groups
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"✓ hook → {rel}")
+
+
+def _exclude(root: Path, track: bool, backends: list[str], paths: list[str]) -> None:
     path = root / ".git/info/exclude"
     path.parent.mkdir(exist_ok=True)
     kept, inside = [], False
@@ -51,8 +102,31 @@ def _exclude(root: Path, track: bool, dirs: list[str]) -> None:
             inside = False
         elif not inside:
             kept.append(line)
-    ours = ["/.workflow/kit/", "/.workflow/workflow.env", "/.workflow/scratchpad/"] if track else ["/.workflow/", "/AGENTS.md"]
-    path.write_text("\n".join([*kept, BEGIN, *ours, *(f"/{d}/" for d in dirs), END]) + "\n", encoding="utf-8")
+    ours = (["/.workflow/kit/", "/.workflow/workflow.env", "/.workflow/reminder.md", "/.workflow/scratchpad/"]
+            if track else ["/.workflow/", "/AGENTS.md"])
+    head = f"{BACKENDS}{','.join(backends)}"
+    path.write_text("\n".join([*kept, BEGIN, head, *ours, *paths, END]) + "\n", encoding="utf-8")
+
+
+def _block(root: Path) -> list[str]:
+    path = root / ".git/info/exclude"
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    return text.partition("ai-workflow BEGIN")[2].partition("ai-workflow END")[0].splitlines()[1:]
+
+
+def installed_track(root: Path) -> bool:
+    """重跑沿用原模式:忽略块里有整个 /.workflow/ 即 no-track。没装过时为 track。"""
+    return "/.workflow/" not in _block(root)
+
+
+def installed_backends(root: Path) -> list[str]:
+    """重跑沿用忽略块里记下的后端;0.3 及更早的块没有记录,按其中的入口目录推断。没装过时为 cc。"""
+    block = _block(root)
+    for line in block:
+        if line.startswith(BACKENDS):
+            return [b for b in line[len(BACKENDS):].split(",") if b]
+    dirs = {"cc": "/.claude/", "codex": "/.agents/", "cursor": "/.cursor/"}
+    return [b for b, d in dirs.items() if d in block] or ["cc"]
 
 
 def init(root: Path, track: bool, backends: list[str]) -> int:
@@ -73,9 +147,18 @@ def init(root: Path, track: bool, backends: list[str]) -> int:
     dirs = [ENTRY_DIRS[b] for b in backends if b in ENTRY_DIRS] or [".claude"]
     for d in dirs:
         _skills_entry(root, d)
+    excluded = [f"/{d}/" for d in dirs]
+    wf_bin = shutil.which("wf") or "wf"
+    if "cc" in backends:
+        _hooks(root, ".claude/settings.local.json", wf_bin, codex=False)
+    if "codex" in backends:
+        _hooks(root, ".codex/hooks.json", wf_bin, codex=True)
+        excluded.append("/.codex/hooks.json")
+        print("  Codex 首次使用前在 /hooks 里审阅并信任这两条 hook,项目也须是受信任项目")
     if "cursor" in backends:
-        dirs.append(".cursor")
-    _exclude(root, track, dirs)
+        excluded.append("/.cursor/")
+    _exclude(root, track, backends, excluded)
     print(f"✓ 忽略规则写入 .git/info/exclude({'track' if track else 'no-track'})")
-    print("下一步:在 .workflow/workflow.env 填测试命令与模型档;在 AGENTS.md「项目工具约定」填技术栈。")
+    print("下一步:在 .workflow/workflow.env 填测试命令与模型档;在 AGENTS.md「项目工具约定」填技术栈;"
+          "需要每轮提醒(如交流语言)时写进 .workflow/reminder.md。")
     return 0

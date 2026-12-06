@@ -9,7 +9,8 @@
 `docs/failure-modes.md`(改 `wf/` 代码前必扫)→ 相关 `docs/history/`(历史归档,非现行规范)。
 
 ## 文档职责(一类信息一个家)
-- `wf/kit/discipline.md` —— 六条纪律 + 脊椎。投影进 `.workflow/kit/`。
+- `wf/kit/discipline.md` —— 六条纪律 + 脊椎。投影进 `.workflow/kit/`,会话开始时由 hook 注入。
+- `wf/kit/adr.md` —— ADR 判断标准与写法的唯一一处;grill、planner、holistic 引用它。
 - `wf/seed/AGENTS.md` —— 消费仓根指令模板;**文档路由 + 路径简写真源**。`wf init` 首次放到仓根。
 - `docs/design.md` —— 设计权威 / 蓝图(给人 / 维护者读)。**不投影进消费项目,agent 不引用**。
 - `README.md` / `README.en.md` —— 本仓结构与用法总览,中英两份同步。
@@ -30,7 +31,7 @@
 
 ## 本机更新与投影
 - 本机装当前工作树:`uv tool install --reinstall .`;从远端装:`uv tool install git+<仓地址>`。
-- 消费项目里重跑 `wf init` 推新版本:只覆盖 `.workflow/kit/`,设计资产与本机配置不动。**不 symlink 单源**(避免所有消费仓被动跟版本)。
+- 消费项目里重跑 `wf init` 推新版本:覆盖 `.workflow/kit/`、更新技能链接与 hook 条目,设计资产与本机配置不动。Codex 的 hook 内容变了要在 `/hooks` 里重新信任。**不 symlink 单源**(避免所有消费仓被动跟版本)。
 - track / no-track:同一 `.workflow/` 布局,只差 `.git/info/exclude` 粒度(见 README)。
 
 ## 版本化

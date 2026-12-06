@@ -51,7 +51,25 @@
 - **规则**:运行目录用时间戳前缀加随机后缀,由 `tempfile.mkdtemp` 保证唯一。
 - **在哪强制**:`wf/dispatch.py` 的 `Run.__init__`;`tests/test_wf.py` 连续两次运行用例。
 
-## FM-8 · 代码/文档里的「疤痕叙述」(纪律⑥)
+## FM-8 · 配置值的引号被多剥一层
+
+- **症状**:`WF_TEST_CMD='Rscript -e "f()"'` 这类外层单引号、内层双引号的值,按「两端所有引号字符」剥掉后变成 `Rscript -e "f()`,测试命令跑不起来;agent 只好把命令改写成转义形式绕开。
+- **规则**:只剥一对成对的外层引号,值内部的引号原样保留;行尾 ` #` 之后是注释。
+- **在哪强制**:`wf/cli.py` 的 `_config`;`tests/test_wf.py` 的引号用例。
+
+## FM-9 · 重跑 wf init 不带选项,把已装的模式和后端改回默认
+
+- **症状**:no-track 仓裸跑 `wf init`,忽略块改成 track,`.workflow/` 和 `AGENTS.md` 出现在团队仓的待提交范围;装过 codex 的仓裸跑后 `.codex/hooks.json` 不再被忽略,`.agents/skills` 也不再更新。
+- **规则**:不带 `--track`/`--no-track`、`--backends` 时沿用已装的状态:模式看忽略块里有没有整个 `/.workflow/`,后端看忽略块里 `# backends:` 那一行(旧版的块按其中的入口目录推断),没装过才用默认。
+- **在哪强制**:`wf/install.py` 的 `installed_track`、`installed_backends`;`tests/test_wf.py` 的裸跑用例。
+
+## FM-10 · 重写 hook 配置让 Codex 失去信任,或把本机路径写进团队仓
+
+- **症状**:重跑时把 wf 的 hook 条目删掉再追加到末尾,排在后面的其他 hook 位置前移;Codex 按位置记录信任,它们变成未信任。团队已跟踪 `.codex/hooks.json` 时,写进去的本机 `wf` 绝对路径出现在待提交改动里,exclude 对已跟踪文件无效。
+- **规则**:原位替换 wf 自己的条目,其他条目位置不动;配置文件已被 git 跟踪时不写,只提示手动添加。
+- **在哪强制**:`wf/install.py` 的 `_hooks`;`tests/test_wf.py` 的 hook 登记用例。
+
+## FM-11 · 代码/文档里的「疤痕叙述」(纪律⑥)
 
 - **症状**:注释写成「不再手搓 X——那套有 Y 竞态」这类记录旧伤的负面叙述,或情绪化旁注。
 - **规则**:删疤痕注释,改**正面陈述当前契约**。历史教训写进**本文件**,不写进代码。
@@ -62,5 +80,5 @@
 ## 有意保留的能力
 
 - cursor / codex / claude **三后端**:跨厂异构的第二双眼,也让 worker 可选 Claude 家模型。
-- 方案审(`wf ask` + `wo-review-preamble.md`)与第二审(换模型再跑 `wf review`)保留为显式可选能力,只在错误代价高或用户要求时启用。
+- 方案审(`wf ask` + `wo-review-preamble.md`)保留为显式可选能力,只在错误代价高或用户要求时启用;提交前的 `wf review` 只看会改变行为的改动。
 - `.git/info/exclude` 的 `/.cursor/` `/.agents/` 忽略项。
