@@ -102,7 +102,7 @@ def _exclude(root: Path, track: bool, backends: list[str], paths: list[str]) -> 
             inside = False
         elif not inside:
             kept.append(line)
-    ours = (["/.workflow/kit/", "/.workflow/workflow.env", "/.workflow/reminder.md", "/.workflow/scratchpad/"]
+    ours = (["/.workflow/kit/", "/.workflow/workflow.env", "/.workflow/scratchpad/"]
             if track else ["/.workflow/", "/AGENTS.md"])
     head = f"{BACKENDS}{','.join(backends)}"
     path.write_text("\n".join([*kept, BEGIN, head, *ours, *paths, END]) + "\n", encoding="utf-8")
@@ -160,5 +160,5 @@ def init(root: Path, track: bool, backends: list[str]) -> int:
     _exclude(root, track, backends, excluded)
     print(f"✓ 忽略规则写入 .git/info/exclude({'track' if track else 'no-track'})")
     print("下一步:在 .workflow/workflow.env 填测试命令与模型档;在 AGENTS.md「项目工具约定」填技术栈;"
-          "需要每轮提醒(如交流语言)时写进 .workflow/reminder.md。")
+          "需要每轮提醒(如交流语言)时填 WF_REMINDER。")
     return 0

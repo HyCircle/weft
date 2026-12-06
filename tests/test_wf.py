@@ -143,10 +143,11 @@ def test_config_keeps_inner_quotes(repo):
     (repo / ".workflow").mkdir()
     (repo / ".workflow/workflow.env").write_text(
         "WF_TEST_CMD='Rscript -e \"devtools::test()\"'  # 注释\n"
-        'WF_WORKER_MODEL="cursor/w"\nWF_REVIEW_MODEL=claude/r\n# WF_X="y"\n')
+        'WF_WORKER_MODEL="cursor/w"\nWF_REVIEW_MODEL=claude/r  # 注释\n# WF_X="y"\n'
+        'WF_REMINDER="搜 #123 前先说结论"  # 注释\nWF_EMPTY=""\n')
     cfg = _config(repo)
     assert cfg == {"WF_TEST_CMD": 'Rscript -e "devtools::test()"', "WF_WORKER_MODEL": "cursor/w",
-                   "WF_REVIEW_MODEL": "claude/r"}
+                   "WF_REVIEW_MODEL": "claude/r", "WF_REMINDER": "搜 #123 前先说结论", "WF_EMPTY": ""}
 
 
 def test_ask_role_alias_and_out(fake, repo, monkeypatch):
@@ -196,7 +197,7 @@ def test_init_projects_kit_entries_and_exclude(repo, capsys):
     assert start["command"].endswith(" hook session-start") and start["additionalContextLimit"] > 2500
     exclude = (repo / ".git/info/exclude").read_text()
     assert exclude.count("ai-workflow BEGIN") == 1
-    for line in ("/.workflow/kit/", "/.workflow/reminder.md", "/.cursor/", "/.codex/hooks.json", "/.claude/"):
+    for line in ("/.workflow/kit/", "/.workflow/workflow.env", "/.cursor/", "/.codex/hooks.json", "/.claude/"):
         assert f"{line}\n" in exclude, line
     assert main(["init", str(repo), "--no-track", "--backends", "cc,codex,cursor"]) == 0
     (repo / ".workflow/skills/new-one").mkdir()
@@ -247,10 +248,11 @@ def test_hook_injects_session_context(repo, monkeypatch, capsys):
     out = _hook(monkeypatch, capsys, "session-start", data)
     assert f"先读 `.workflow/scratchpad/{sid}/notes.md`" in out and "目标:修缓存" not in out  # 只给路径,不贴全文
     assert out.rstrip().endswith((repo / ".workflow/kit/discipline.md").read_text().rstrip())
-    # 每轮提醒:没有文件或为空时不输出
+    # 每轮提醒:模板里 WF_REMINDER 为空,不输出
     assert _hook(monkeypatch, capsys, "prompt", {"cwd": str(repo), "prompt": "hi"}) == ""
-    (repo / ".workflow/reminder.md").write_text("全程用中文交流。\n")
-    assert _hook(monkeypatch, capsys, "prompt", {"cwd": str(repo), "prompt": "hi"}) == "全程用中文交流。\n"
+    env = repo / ".workflow/workflow.env"
+    env.write_text(env.read_text().replace('WF_REMINDER=""', 'WF_REMINDER="全程用中文交流；先说结论。"  # 注释'))
+    assert _hook(monkeypatch, capsys, "prompt", {"cwd": str(repo), "prompt": "hi"}) == "全程用中文交流；先说结论。\n"
 
 
 def test_hook_registration_keeps_other_hooks_and_quotes_path(repo, tmp_path):

@@ -18,7 +18,6 @@
 | `adr.md` | ADR 的判断标准、格式、写法与定稿 | kit 单源，随安装投影 |
 | `AGENTS.md` | 项目工具约定、本项目的协作约定、文档路由与项目技能清单，不装状态与设计内容 | 项目维护，人策展；协作约定与技能清单由 cleaning 提议、用户确认 |
 | 用户级偏好文件 | 用户跨项目的个人偏好(交流语言、汇报格式) | 用户维护，在用户目录下、不在项目里：Codex 读 `~/.codex/AGENTS.md`，Claude Code 读 `~/.claude/CLAUDE.md`，各写各的 |
-| `reminder.md` | 每轮提问时由 hook 注入的几行提醒，用于长会话里容易漂移的要求(如交流语言) | 用户按需建，本机忽略 |
 | `architecture.md` | 系统现状全局图：模块边界、关键调用链、已能用的功能 | cleaning 与 holistic 提交候选，人审判断型改动 |
 | `decisions/` | 当前设计：稳定、长期、会反复引用的决定 | 一个主题一份；慢层，一般不动，设计变了改正文，整体变了整篇重写，不写修订记录 |
 | `TODO.md` | 下一步、等别人的事、已知问题 | 每条最多两行(做什么、卡在哪或为什么、指针)，不写进展；finishing 按格式重写相关条目，cleaning 逐条理解后提议删改 |
@@ -103,7 +102,7 @@ planner 对整体和关键调用链自主核实，不能只转述报告。测试
 
 归档由本轮主 agent 在 finishing 时直接写：它看过工具输出与失败尝试，比事后从日志提取再交便宜模型压缩更完整，也避免压缩时改写用户的否定。用户原话按原句引用，结论分已验证与未验证。会话目录在归档后且无引用即可清理。
 
-**hook 注入**：`wf init` 给 Claude Code(`.claude/settings.local.json`)和 Codex(`.codex/hooks.json`)登记两条 hook，命令都是 `wf hook`。会话开始、恢复、压缩后注入本会话 UUID 与会话目录、discipline 全文，已有工作笔记时只给一行路径让 agent 自己读；每轮提问注入 `reminder.md`。这样 agent 不必记得去读纪律，压缩后知道去接着笔记，会话目录也不再靠 agent 自己找 UUID。hook 只放短小、每次都该在场的上下文：discipline 归 kit、随 `wf init` 更新，放不进归项目的 AGENTS.md，Codex 的 AGENTS.md 也不支持 `@` 引入，所以由 hook 注入；笔记可能很长，只给路径。Codex 默认把超过 2500 token 的注入换成预览，中文 discipline 约两千 token，登记时把上限放到 5000。Cursor 的 hook 格式未核实，不登记，仍靠 AGENTS 里「没看到注入就先读 discipline」。不在每轮提问时注入整份 discipline：太贵，长会话里真正会漂移的是少数几条，由用户写进 reminder。
+**hook 注入**：`wf init` 给 Claude Code(`.claude/settings.local.json`)和 Codex(`.codex/hooks.json`)登记两条 hook，命令都是 `wf hook`。会话开始、恢复、压缩后注入本会话 UUID 与会话目录、discipline 全文，已有工作笔记时只给一行路径让 agent 自己读；每轮提问注入 `workflow.env` 的 `WF_REMINDER`：一行文字，只放长会话里观察到会漂移的一两条要求(如交流语言)，按仓不同、属于个人，所以和其他本机配置放在一起，不单开文件。这样 agent 不必记得去读纪律，压缩后知道去接着笔记，会话目录也不再靠 agent 自己找 UUID。hook 只放短小、每次都该在场的上下文：discipline 归 kit、随 `wf init` 更新，放不进归项目的 AGENTS.md，Codex 的 AGENTS.md 也不支持 `@` 引入，所以由 hook 注入；笔记可能很长，只给路径。Codex 默认把超过 2500 token 的注入换成预览，中文 discipline 约两千 token，登记时把上限放到 5000。Cursor 的 hook 格式未核实，不登记，仍靠 AGENTS 里「没看到注入就先读 discipline」。不在每轮提问时注入整份 discipline：太贵，长会话里真正会漂移的是少数几条，由用户写进 `WF_REMINDER`。
 
 `wf init` 把包内 `kit/` 复制到消费仓 `.workflow/kit/`，不使用共享 symlink；后端技能入口目录归项目所有，kit 和 `.workflow/skills/` 的每个技能在其中各有一条相对软链，入口里其他条目与之并存，`wf init` 只增删指向这两处的软链。hook 配置里只原位替换 `wf hook` 的条目(Codex 按位置记录信任，挪位置会失去信任)；配置文件已被 git 跟踪时不写，免得把本机路径写进团队仓。track 与 no-track 只改变 git exclude 粒度，物理布局不变，布局与选项见 README；重跑不带选项时沿用已装的模式与后端。明确不做：可变路径前缀、no-track 时给 `.workflow/` 建独立 git 仓、给 cursor 单建技能入口、git 钩子与插件 / npm / Docker 包装。
 

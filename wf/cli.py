@@ -25,9 +25,12 @@ def _config(root: Path) -> dict[str, str]:
     for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
         key, sep, value = line.partition("=")
         if sep and not key.lstrip().startswith("#"):
-            value = value.split(" #")[0].strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-                value = value[1:-1]  # 只剥一对成对的外层引号,值内部的引号保留
+            value = value.strip()
+            quote = value[:1]
+            if quote in ("\"", "'") and quote in value[1:]:
+                value = value[1:value.index(quote, 1)]  # 引号内原样保留(含 # 与另一种引号),闭合引号后是注释
+            else:
+                value = value.split(" #")[0].strip()
             cfg[key.strip()] = value
     return cfg
 

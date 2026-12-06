@@ -46,7 +46,6 @@
 | `.workflow/architecture.md` | 系统现状的全局图；和 ADR 冲突时以 ADR 为准 | track 模式下进 |
 | `.workflow/TODO.md` | 下一步、等别人的事和已知问题；每条最多两行，不写进展，做完即删 | track 模式下进 |
 | `.workflow/skills/<名>/` | 项目技能：按任务类型的步骤、坑、验证清单；`wf init` 链进各 agent 的技能入口，清单列在 `AGENTS.md` | track 模式下进 |
-| `.workflow/reminder.md` | 每轮提问时由 hook 注入的几行提醒（如交流语言），按需自己建 | 否 |
 | `.workflow/scratchpad/` | 会话目录（`<会话 UUID>/`，放工作笔记和 brief）、run 产物等临时文件 | 否 |
 | `.workflow/scratchpad/_archive/` | finishing 写的会话归档，本机长期保留，普通清理不删 | 否 |
 
@@ -82,9 +81,9 @@ wf init --backends cc,codex           # 同时给 Claude Code 和 Codex 建入�
 wf init --no-track                    # 工作流文件完全不进版本库
 ```
 
-`wf init` 还会给所选后端登记两条 hook（Claude Code 写进 `.claude/settings.local.json`，Codex 写进 `.codex/hooks.json`）：会话开始、恢复、压缩后注入 discipline、本会话 UUID 和工作笔记的位置（不贴笔记全文）；每轮提问时注入 `.workflow/reminder.md`。Codex 首次使用前要在 `/hooks` 里审阅并信任它们，项目也须是受信任项目。
+`wf init` 还会给所选后端登记两条 hook（Claude Code 写进 `.claude/settings.local.json`，Codex 写进 `.codex/hooks.json`）：会话开始、恢复、压缩后注入 discipline、本会话 UUID 和工作笔记的位置（不贴笔记全文）；每轮提问时注入 `workflow.env` 里的一行提醒 `WF_REMINDER`。Codex 首次使用前要在 `/hooks` 里审阅并信任它们，项目也须是受信任项目。
 
-重跑 `wf init` 就是升级，不带选项时沿用已装的模式和后端：覆盖 `.workflow/kit/`、更新技能链接和 hook 条目；ADR、architecture、TODO、项目技能、`workflow.env`、`reminder.md` 和已有的 `AGENTS.md` 都不动。
+重跑 `wf init` 就是升级，不带选项时沿用已装的模式和后端：覆盖 `.workflow/kit/`、更新技能链接和 hook 条目；ADR、architecture、TODO、项目技能、`workflow.env` 和已有的 `AGENTS.md` 都不动。
 
 从 0.3 升级：模型改为两档，自己删掉 `workflow.env` 里的 `WF_REVIEW_MODEL_STRONG`，把 `AGENTS.md`「项目工具约定」里的模型分档改成 `worker` / `review` 两档（删掉 `strong` 那行即可）；旧手册 `.workflow/patterns/` 由下一次 `/cleaning` 提议迁成项目技能。
 
@@ -105,7 +104,8 @@ WF_REVIEW_MODEL="codex/gpt-6.2-sol"              # 审查、外审、结论质�
 ### 3. 补项目信息
 
 - 在 `AGENTS.md` 的「项目工具约定」里写清本项目技术栈。
-- 按需新建 `.workflow/architecture.md`、`.workflow/TODO.md` 和 `.workflow/reminder.md`。
+- 按需新建 `.workflow/architecture.md` 和 `.workflow/TODO.md`。
+- 长会话里容易被忘掉的一两条要求（如交流语言），写进 `workflow.env` 的 `WF_REMINDER`，每轮提问时注入。
 - **Claude Code 用户**：项目里没有 `CLAUDE.md` 时，Claude Code 直接读仓根 `AGENTS.md`；有 `CLAUDE.md` 时在里面写一行 `@AGENTS.md`。
 - **跨项目的个人偏好**（交流语言、汇报格式）写进各 agent 的用户级文件：Codex 是 `~/.codex/AGENTS.md`，Claude Code 是 `~/.claude/CLAUDE.md`。它们在你的用户目录下，不在项目里。
 
@@ -207,8 +207,7 @@ your-project/
 │   ├── decisions/                   # ADR，按 adr.md 著作时创建
 │   ├── architecture.md  TODO.md     # 自己建
 │   ├── skills/<名>/SKILL.md         # 项目技能，cleaning 合入时创建
-│   ├── reminder.md                  # 每轮提醒，按需自己建
-│   ├── workflow.env                 # 本机配置
+│   ├── workflow.env                 # 本机配置（含每轮提醒 WF_REMINDER）
 │   └── scratchpad/                  # 临时产物（含 <会话 UUID>/、runs/、_archive/）
 ├── .claude/skills/<技能> → ../../.workflow/{kit/skills,skills}/<技能>   # --backends cc
 ├── .claude/settings.local.json      # hook 条目                         # --backends cc
@@ -222,7 +221,7 @@ your-project/
 
 | 模式 | 本地忽略 | 进 git |
 |---|---|---|
-| track（默认） | `.workflow/kit/`、`workflow.env`、`reminder.md`、`scratchpad/`、后端入口目录、`.codex/hooks.json` | `AGENTS.md`、`decisions/`、`architecture.md`、`TODO.md`、`.workflow/skills/` |
+| track（默认） | `.workflow/kit/`、`workflow.env`、`scratchpad/`、后端入口目录、`.codex/hooks.json` | `AGENTS.md`、`decisions/`、`architecture.md`、`TODO.md`、`.workflow/skills/` |
 | `--no-track` | 整个 `.workflow/`、`AGENTS.md`、后端入口目录、`.codex/hooks.json` | 无 |
 
 no-track 模式下 ADR 只存在本机，丢了就没了。换模式时带 `--track` 或 `--no-track` 重跑 `wf init`，exclude 块每次都会重写。

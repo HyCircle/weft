@@ -1,7 +1,7 @@
 """wf hook:由 agent 的 hook 调用,把工作流上下文打印到标准输出,宿主把它加进会话。
 
 session-start(会话开始、恢复、压缩后):本会话 UUID 与会话目录、已有工作笔记的路径、discipline 全文。
-prompt(每轮提问):项目的每轮提醒 .workflow/reminder.md。
+prompt(每轮提问):workflow.env 里的每轮提醒 WF_REMINDER。
 不在装了工作流的 git 仓里时什么也不打印。
 """
 
@@ -49,7 +49,7 @@ def run(event: str) -> int:
     if event == "session-start":
         print(session_start(root, data.get("session_id")))
     else:
-        reminder = root / ".workflow/reminder.md"
-        if reminder.is_file() and (text := reminder.read_text(encoding="utf-8").strip()):
-            print(text)
+        from wf.cli import _config
+        if reminder := _config(root).get("WF_REMINDER"):
+            print(reminder)
     return 0

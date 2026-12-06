@@ -29,9 +29,8 @@
 | TODO | `.workflow/TODO.md` | 下一步、等别人的事、已知问题。每条最多两行：做什么，卡在哪或为什么，加一个指针；不写进展和历史，状态变了重写这一条 | 接续之前的工作、找下一步时 |
 | 项目技能 | `.workflow/skills/<名>/SKILL.md` | 按任务类型的做法：步骤、坑、验证清单。`wf init` 链进各 agent 的技能入口，清单见下节 | 当前任务属于某个技能的类型时 |
 | adr.md | `.workflow/kit/adr.md` | ADR 判断标准、格式与写法(kit 维护) | 著作或改写 ADR 时 |
-| reminder | `.workflow/reminder.md` | 每轮提问时由 hook 注入的短提醒(本机，忽略)，几行以内 | — |
 | 会话归档 | `.workflow/scratchpad/_archive/` | finishing 写的历史会话记录(本机保留、忽略) | 用户要求或需要追溯某次会话时 |
-| workflow.env | `.workflow/workflow.env` | 本机命令 / 模型档(忽略) | 跑命令、派单时 |
+| workflow.env | `.workflow/workflow.env` | 本机命令、模型档与每轮提醒 `WF_REMINDER`(忽略) | 跑命令、派单时 |
 | scratchpad | `.workflow/scratchpad/` | 临时产物(忽略) | — |
 
 局部修改直接读相关代码、测试和数据。

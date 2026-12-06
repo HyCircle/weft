@@ -46,7 +46,6 @@ Two more roles are called by `wf`. You don't talk to them directly:
 | `.workflow/architecture.md` | Global map of the current system. When it conflicts with an ADR, the ADR wins. | Yes, in track mode |
 | `.workflow/TODO.md` | Next steps, things waiting on others, and known issues. At most two lines per item, no progress notes; deleted when done. | Yes, in track mode |
 | `.workflow/skills/<name>/` | Project skills per task type: steps, pitfalls, verification checklist. `wf init` links them into each agent's skill entry; listed in `AGENTS.md` | Yes, in track mode |
-| `.workflow/reminder.md` | A few lines injected by hook on every prompt (e.g. the language to use); create it if you need it | No |
 | `.workflow/scratchpad/` | Session directories (`<session-UUID>/`, with working notes and briefs), run outputs, and other temporary files | No |
 | `.workflow/scratchpad/_archive/` | Session archives written by finishing, kept long-term on this machine and skipped by routine cleanup | No |
 
@@ -82,9 +81,9 @@ wf init --backends cc,codex           # entries for both Claude Code and Codex
 wf init --no-track                    # keep all workflow files out of version control
 ```
 
-`wf init` also registers two hooks for the chosen backends (Claude Code: `.claude/settings.local.json`; Codex: `.codex/hooks.json`). At session start, resume, and after compaction they inject the discipline file, the session UUID, and the path of the working notes (not their full text); on every prompt they inject `.workflow/reminder.md`. Before first use in Codex, review and trust them under `/hooks`; the project must also be trusted.
+`wf init` also registers two hooks for the chosen backends (Claude Code: `.claude/settings.local.json`; Codex: `.codex/hooks.json`). At session start, resume, and after compaction they inject the discipline file, the session UUID, and the path of the working notes (not their full text); on every prompt they inject the one-line reminder `WF_REMINDER` from `workflow.env`. Before first use in Codex, review and trust them under `/hooks`; the project must also be trusted.
 
-Re-running `wf init` is how you upgrade; without options it keeps the mode and backends already installed. It overwrites `.workflow/kit/` and refreshes skill links and hook entries. ADRs, architecture, TODO, project skills, `workflow.env`, `reminder.md`, and an existing `AGENTS.md` are left alone.
+Re-running `wf init` is how you upgrade; without options it keeps the mode and backends already installed. It overwrites `.workflow/kit/` and refreshes skill links and hook entries. ADRs, architecture, TODO, project skills, `workflow.env`, and an existing `AGENTS.md` are left alone.
 
 Upgrading from 0.3: models are now two tiers. Remove `WF_REVIEW_MODEL_STRONG` from `workflow.env` and change the model tiers in the project tool conventions of `AGENTS.md` to `worker` / `review` (or just delete the `strong` line). The next `/cleaning` proposes moving old playbooks in `.workflow/patterns/` to project skills.
 
@@ -105,7 +104,8 @@ WF_REVIEW_MODEL="codex/gpt-6.2-sol"              # reviews, outside reviews, cla
 ### 3. Add project info
 
 - In `AGENTS.md`, under the project tool conventions, describe this project's stack.
-- Create `.workflow/architecture.md`, `.workflow/TODO.md`, and `.workflow/reminder.md` as needed.
+- Create `.workflow/architecture.md` and `.workflow/TODO.md` as needed.
+- Put the one or two requirements that long sessions tend to forget (e.g. the language to use) in `WF_REMINDER` in `workflow.env`; it is injected on every prompt.
 - **Claude Code users**: with no `CLAUDE.md` in the project, Claude Code reads the root `AGENTS.md` directly; if you have a `CLAUDE.md`, add the line `@AGENTS.md` to it.
 - **Cross-project personal preferences** (language, report format) go in each agent's user-level file: `~/.codex/AGENTS.md` for Codex, `~/.claude/CLAUDE.md` for Claude Code. These live in your home directory, not in the project.
 
@@ -207,8 +207,7 @@ your-project/
 │   ├── decisions/                   # ADRs, created when the first one is written per adr.md
 │   ├── architecture.md  TODO.md     # you create these
 │   ├── skills/<name>/SKILL.md       # project skills, created when cleaning merges the first one
-│   ├── reminder.md                  # per-prompt reminder; create it if you need it
-│   ├── workflow.env                 # local config
+│   ├── workflow.env                 # local config (including the per-prompt WF_REMINDER)
 │   └── scratchpad/                  # scratch outputs (including <session-UUID>/, runs/, and _archive/)
 ├── .claude/skills/<skill> → ../../.workflow/{kit/skills,skills}/<skill>   # --backends cc
 ├── .claude/settings.local.json      # hook entries                       # --backends cc
@@ -222,7 +221,7 @@ Both modes produce the same files. The only difference is what's written to `.gi
 
 | Mode | Ignored locally | Committed |
 |---|---|---|
-| track (default) | `.workflow/kit/`, `workflow.env`, `reminder.md`, `scratchpad/`, backend entry dirs, `.codex/hooks.json` | `AGENTS.md`, `decisions/`, `architecture.md`, `TODO.md`, `.workflow/skills/` |
+| track (default) | `.workflow/kit/`, `workflow.env`, `scratchpad/`, backend entry dirs, `.codex/hooks.json` | `AGENTS.md`, `decisions/`, `architecture.md`, `TODO.md`, `.workflow/skills/` |
 | `--no-track` | All of `.workflow/`, `AGENTS.md`, backend entry dirs, `.codex/hooks.json` | Nothing |
 
 In no-track mode your ADRs exist only on your machine; if you lose them, they're gone. To switch modes, re-run `wf init` with `--track` or `--no-track`. The exclude block is rewritten every time.
