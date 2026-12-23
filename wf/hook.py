@@ -2,15 +2,18 @@
 
 session-start(会话开始、恢复、压缩后):本会话 UUID 与会话目录、已有工作笔记的路径、discipline 全文。
 prompt(每轮提问):workflow.env 里的每轮提醒 WF_REMINDER。
-不在装了工作流的 git 仓里时什么也不打印。
+不在装了工作流的 git 仓里、或在 wf 外呼的 worker / 审查员进程里时什么也不打印。
 """
 
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
+
+from wf.agent import CHILD_ENV
 
 
 def _input() -> dict:
@@ -42,6 +45,8 @@ def session_start(root: Path, session_id: str | None) -> str:
 
 
 def run(event: str) -> int:
+    if os.environ.get(CHILD_ENV):
+        return 0
     data = _input()
     root = _root(data.get("cwd"))
     if root is None:

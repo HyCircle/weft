@@ -46,10 +46,10 @@ def repo(tmp_path, monkeypatch):
 @pytest.mark.parametrize("backend", ["cursor", "claude", "codex"])
 def test_call_returns_final_reply(fake, tmp_path, monkeypatch, backend):
     monkeypatch.setenv("FAKE_TEXT", "最终报告")
-    rc, text, usage = call(f"{backend}/m1", "提示词全文", log=tmp_path / "a.log", cwd=tmp_path)
+    rc, text = call(f"{backend}/m1", "提示词全文", log=tmp_path / "a.log", cwd=tmp_path)
     assert (rc, text) == (0, "最终报告")
-    assert usage
     rec = fake()
+    assert rec["child"] == "1"
     prompt_seen = rec["stdin"] if backend != "cursor" else rec["argv"][rec["argv"].index("-p") + 1]
     assert prompt_seen == "提示词全文"
 
@@ -66,10 +66,10 @@ def test_read_only_and_write_flags(fake, tmp_path):
 @pytest.mark.parametrize("backend", ["cursor", "codex"])
 def test_agent_error_and_missing_result(fake, tmp_path, monkeypatch, backend):
     monkeypatch.setenv("FAKE_MODE", "error")
-    rc, text, _ = call(f"{backend}/m", "p", log=tmp_path / "a.log", cwd=tmp_path)
+    rc, text = call(f"{backend}/m", "p", log=tmp_path / "a.log", cwd=tmp_path)
     assert rc == 3 and "AGENT-ERROR" in text
     monkeypatch.setenv("FAKE_MODE", "none")
-    rc, text, _ = call(f"{backend}/m", "p", log=tmp_path / "a.log", cwd=tmp_path)
+    rc, text = call(f"{backend}/m", "p", log=tmp_path / "a.log", cwd=tmp_path)
     assert rc == 4 and "AGENT-NO-RESULT" in text and "half-line" in text
 
 
@@ -78,7 +78,8 @@ def test_timeout_kills_process_tree(fake, tmp_path, monkeypatch):
     pidfile = tmp_path / "child.pid"
     monkeypatch.setenv("FAKE_CHILD_PIDFILE", str(pidfile))
     start = time.time()
-    rc, _, _ = call("cursor/m", "p", log=tmp_path / "a.log", cwd=tmp_path, timeout=1)
+    rc, text = call("cursor/m", "p", log=tmp_path / "a.log", cwd=tmp_path, timeout=1)
+    assert text.endswith("最后几个动作:\n- shellToolCall 看 app.py 再说")
     assert rc == 124 and time.time() - start < 10
     child = int(pidfile.read_text())
     time.sleep(0.2)
@@ -89,7 +90,7 @@ def test_timeout_kills_process_tree(fake, tmp_path, monkeypatch):
 def test_unknown_backend_and_missing_cli(tmp_path, monkeypatch):
     assert call("gemini/m", "p", log=tmp_path / "a.log", cwd=tmp_path)[0] == 3
     monkeypatch.setenv("PATH", str(tmp_path))
-    rc, text, _ = call("codex/m", "p", log=tmp_path / "a.log", cwd=tmp_path)
+    rc, text = call("codex/m", "p", log=tmp_path / "a.log", cwd=tmp_path)
     assert rc == 3 and "找不到 codex" in text
 
 
@@ -113,14 +114,15 @@ def test_run_with_review_reports_overreach_and_tests(fake, repo, monkeypatch, ca
     rc = main(["run", str(brief), "--review"])
     out = capsys.readouterr().out
     assert rc == 0
-    assert "越界改动(负责人著作的文件): .workflow/decisions/ab c.md, AGENTS.md\n" in out
+    assert "## 越界:worker 改了负责人的文件\n\n.workflow/decisions/ab c.md\nAGENTS.md\n" in out
     assert "失败(退出码 3)" in out
-    assert "report: cursor/w · 退出码 0" in out and "review: claude/r · 退出码 0" in out
+    assert "## worker 报告\n\n报告正文\n" in out and "## 独立审查\n\n报告正文\n" in out
     run_dir = next((repo / ".workflow/scratchpad/runs").iterdir())
-    for name in ("brief.md", "report.md", "review.md", "test.log", "summary.md", ".done", "report.log"):
+    for name in ("brief.md", "report.md", "review.md", "test.log", ".done", "report.log"):
         assert (run_dir / name).exists(), name
     prompt = (run_dir / "review-prompt.md").read_text()
     assert "少即是多" in prompt and prompt.endswith("目标：改 app.py\n")
+    assert "`git diff HEAD`" in prompt and "__" not in prompt
     assert "exit 3" in (run_dir / "report-prompt.md").read_text()
 
 
@@ -129,11 +131,10 @@ def test_run_failure_exit_code_and_review_only(fake, repo, monkeypatch, capsys):
     monkeypatch.setenv("FAKE_MODE", "error")
     assert main(["run", str(brief)]) == 2
     monkeypatch.delenv("FAKE_MODE")
-    out = capsys.readouterr().out
-    assert "测试与审查: 未运行" in out
+    assert "AGENT-ERROR: boom" in capsys.readouterr().out
     assert main(["review", str(brief), "--model", "codex/x"]) == 0
     out = capsys.readouterr().out
-    assert "review: codex/x" in out and "wf review 不跑测试" in out and "report:" not in out.split("═══")[-1]
+    assert out.splitlines()[1:] == ["", "OK"]  # 只有 run 目录名和回复
     run_dir = sorted((repo / ".workflow/scratchpad/runs").iterdir())[-1]
     assert not (run_dir / "test.log").exists()
 
@@ -222,7 +223,7 @@ def test_overreach_detected_when_workflow_files_are_git_ignored(fake, repo, monk
     (repo / ".git/info/exclude").write_text("/.workflow/\n/AGENTS.md\n")
     monkeypatch.setenv("FAKE_TOUCH", ".workflow/decisions/0001-a.md")
     main(["run", str(brief)])
-    assert "越界改动(负责人著作的文件): .workflow/decisions/0001-a.md\n" in capsys.readouterr().out
+    assert "越界:worker 改了负责人的文件\n\n.workflow/decisions/0001-a.md\n" in capsys.readouterr().out
 
 
 def _hook(monkeypatch, capsys, event: str, data: dict) -> str:
@@ -248,6 +249,10 @@ def test_hook_injects_session_context(repo, monkeypatch, capsys):
     out = _hook(monkeypatch, capsys, "session-start", data)
     assert f"先读 `.workflow/scratchpad/{sid}/notes.md`" in out and "目标:修缓存" not in out  # 只给路径,不贴全文
     assert out.rstrip().endswith((repo / ".workflow/kit/discipline.md").read_text().rstrip())
+    # wf 外呼的 worker / 审查员不注入给负责人用的上下文
+    monkeypatch.setenv("WF_CHILD", "1")
+    assert _hook(monkeypatch, capsys, "session-start", data) == ""
+    monkeypatch.delenv("WF_CHILD")
     # 每轮提醒:模板里 WF_REMINDER 为空,不输出
     assert _hook(monkeypatch, capsys, "prompt", {"cwd": str(repo), "prompt": "hi"}) == ""
     env = repo / ".workflow/workflow.env"
@@ -287,7 +292,7 @@ def test_overreach_covers_legacy_patterns(fake, repo, monkeypatch, capsys):
     (repo / ".workflow/skills/b").mkdir(parents=True)
     monkeypatch.setenv("FAKE_TOUCH", ".workflow/patterns/a.md,.workflow/skills/b/SKILL.md")
     main(["run", str(brief)])
-    assert "越界改动(负责人著作的文件): .workflow/patterns/a.md, .workflow/skills/b/SKILL.md\n" in capsys.readouterr().out
+    assert "越界:worker 改了负责人的文件\n\n.workflow/patterns/a.md\n.workflow/skills/b/SKILL.md\n" in capsys.readouterr().out
 
 
 def test_init_skips_tracked_hook_config_and_remembers_backends(repo, capsys):
@@ -309,3 +314,81 @@ def test_backends_inferred_from_legacy_block(repo):
     (repo / ".git/info/exclude").write_text(
         "# —— ai-workflow BEGIN(旧版)——\n/.workflow/\n/AGENTS.md\n/.claude/\n/.agents/\n# —— ai-workflow END ——\n")
     assert installed_backends(repo) == ["cc", "codex"] and installed_track(repo) is False
+
+
+def _output(capsys) -> tuple[Path, str]:
+    out = capsys.readouterr().out
+    return Path.cwd() / ".workflow/scratchpad/runs" / out.split("run: ")[1].split("(")[0], out
+
+
+@pytest.mark.parametrize("backend", ["cursor", "claude", "codex"])
+def test_resume_continues_recorded_session(fake, repo, monkeypatch, capsys, backend):
+    brief = _setup_workflow(repo, "true")
+    assert main(["review", str(brief), "--model", f"{backend}/m9"]) == 0
+    first, _ = _output(capsys)
+    note = repo / "note.md"
+    note.write_text("第 1 条已改\n")
+    assert main(["review", str(note), "--resume", first.name]) == 0  # 目录名也可以
+    second, out = _output(capsys)
+    argv = fake()["argv"]
+    assert "s-new" in argv and "m9" in argv
+    prompt = (second / "review-prompt.md").read_text()
+    assert "复审" in prompt and prompt.endswith("第 1 条已改\n") and "少即是多" not in prompt
+    assert main(["review", str(note), "--resume", str(second)]) == 0  # 续接过的还能再续接
+
+
+def test_resume_worker_after_timeout_or_stop(fake, repo, monkeypatch, capsys):
+    import wf.dispatch
+    brief = _setup_workflow(repo, "true")
+    monkeypatch.setattr(wf.dispatch, "TIMEOUT_WORKER", 1)
+    monkeypatch.setenv("FAKE_MODE", "sleep")
+    monkeypatch.setenv("FAKE_CHILD_PIDFILE", str(repo.parent / "pid"))
+    assert main(["run", str(brief), "--model", "claude/w"]) == 2
+    first, out = _output(capsys)
+    assert "AGENT-TIMEOUT" in out
+    monkeypatch.delenv("FAKE_MODE")
+    assert main(["run", str(brief), "--resume", str(first)]) == 0
+    assert "s-new" in fake()["argv"] and "接下来要做的" in fake()["stdin"]
+    # 中途被停掉:没有结束标记和报告,仍能续接
+    for name in (".done", "report.md"):
+        (first / name).unlink()
+    assert main(["run", str(brief), "--resume", str(first)]) == 0
+
+
+def test_resume_refuses_unusable_input(fake, repo, capsys):
+    brief = _setup_workflow(repo, "true")
+    assert main(["review", str(brief)]) == 0
+    run_dir, _ = _output(capsys)
+    for argv, message in ((["review", str(brief), "--resume", "no-such"], "没有可续接的审查会话"),
+                          (["run", str(brief), "--resume", str(run_dir)], "没有可续接的施工会话"),
+                          (["review", str(brief), "--resume", str(run_dir), "--model", "codex/x"], "不能再指定")):
+        with pytest.raises(SystemExit, match=message):
+            main(argv)
+
+
+def test_review_in_repo_without_commits(fake, tmp_path, monkeypatch, capsys):
+    root = tmp_path / "new"
+    root.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    monkeypatch.chdir(root)
+    brief = _setup_workflow(root, "true")
+    (root / "a.py").write_text("x = 1\n")
+    subprocess.run(["git", "add", "a.py"], cwd=root, check=True)
+    assert main(["review", str(brief)]) == 0
+    run_dir, out = _output(capsys)
+    assert (run_dir / "review.md").is_file()
+
+
+def test_log_shows_recent_activity(fake, repo, capsys):
+    brief = _setup_workflow(repo, "true")
+    main(["review", str(brief)])
+    run_dir, _ = _output(capsys)
+    assert main(["log", run_dir.name]) == 0
+    assert capsys.readouterr().out.startswith("已结束\n- Bash 看 app.py 再说")
+    (run_dir / ".done").unlink()  # 还在运行,10 分钟没有动静
+    old = time.time() - 600
+    os.utime(run_dir / "review.log", (old, old))
+    main(["log", run_dir.name])
+    assert "最近一次动静在 10 分钟前" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="没有外呼日志"):
+        main(["log", "no-such"])

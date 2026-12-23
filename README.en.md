@@ -33,7 +33,7 @@ This repository is the **single source** of the workflow. It installs as a comma
 Two more roles are called by `wf`. You don't talk to them directly:
 
 - **worker**: a model in an external CLI (`cursor-agent`, `codex`, or `claude`). It edits code in the current working tree according to the brief, never commits, and its final reply is its report.
-- **reviewer**: a read-only external model. It reads the current changes and the brief and outputs a list of problems.
+- **reviewer**: a read-only external model. It reads the changes and the brief, judges whether they are safe to commit, and lists problems.
 
 ### Where each kind of document lives
 
@@ -138,7 +138,7 @@ holistic   (on demand) read the whole design → find cross-ADR problems → ove
 challenge  (on demand) claim challenge / plan review / cold read → settle each → design points to user
 ```
 
-Not every task needs the full cycle. The planner makes small local fixes itself. `/grill` is only for things you need to decide. Implementation reviews are added only when the risk justifies them; the pre-commit review covers only changes to behavior. If the same problem survives two rounds of fixes, the agent stops and explains instead of trying a third.
+Not every task needs the full cycle. The planner makes small local fixes itself. `/grill` is only for things you need to decide. Implementation reviews are added only when the risk justifies them; the pre-commit review covers only changes to behavior: one round, plus one follow-up if a blocking problem was fixed. If the same problem survives two rounds of fixes, the agent stops and explains instead of trying a third.
 
 ### Dispatching: write a brief
 
@@ -147,7 +147,7 @@ Briefs go in the session directory, `.workflow/scratchpad/<session-UUID>/WO-curr
 ```markdown
 # Add a TTL to the cache layer
 
-Goal: cache entries expire 10 minutes after they are written; reading an expired entry falls through to the source
+Goal: cache entries expire 10 minutes after they are written; reading an expired entry falls through to the source; every page load reads the cache
 
 Basis and boundaries: ADR-0003; only touch src/cache/, leave the public interface alone
 
@@ -159,14 +159,22 @@ Deliverables and evidence: unit tests for expiry and fall-through; a log excerpt
 ```bash
 wf run <brief>                      # the worker implements; results go back to the planner
 wf run <brief> --review             # implement + tests + independent review
-wf review <brief> [--model MODEL]   # independent review of the current tree (no tests); the brief can be a dispatch brief or a draft commit message
+wf run --resume <run-dir> <note>    # continue that run's worker session: rework, or finish after a timeout
+wf review <brief> [--model MODEL]   # independent review (no tests); by default all changes in the working tree against HEAD
+                                    # to review only part of it, or committed code, state the scope in the brief
+wf review --resume <run-dir> <note> # follow-up review: the same reviewer only checks last round's problems
 wf ask <model> <prompt-files...> [--out FILE] [--write]
                                     # the call primitive, read-only by default: outside reviews, plan reviews, cold reads, and claim challenges use it
+wf log <run-dir-name>               # when a run seems stuck: time since its last activity and its last 10 actions
 wf init [--track|--no-track] [--backends cc,codex,cursor]
 wf hook session-start|prompt        # called by the agents' hooks; you don't run it by hand
 ```
 
-Model arguments are `worker` / `review` or `backend/model`. Worker and reviewer prompts start with the discipline file. The reviewer checks two things: discipline (patches that only make the case at hand pass, needless mechanisms, tautological tests) and intent (root cause or symptom, a simpler or more general fix).
+`run` / `review` print only the run directory name and each call's full reply. A failed or timed-out call adds the reason and its last few actions; files of the owner that the worker changed are listed.
+
+Model arguments are `worker` / `review` or `backend/model`. Worker and reviewer prompts start with the discipline file. The reviewer reports a problem only if all three hold: this change introduced it (or the change doesn't really solve the problem), it can happen in the usage scenario the brief describes, and the wrong result can be named. Needless mechanisms, simpler fixes, and pre-existing issues go at the end, one line each. That is why a commit-review brief states the usage scenario.
+
+`--resume` continues the backend's own session, so there is no background to repeat. The model and session ID come from that run directory, so a run you stopped can be continued too.
 
 Each `run` / `review` keeps its outputs in `.workflow/scratchpad/runs/<timestamp>-<random-suffix>/`:
 
@@ -176,13 +184,13 @@ Each `run` / `review` keeps its outputs in `.workflow/scratchpad/runs/<timestamp
 | `report.md` | The worker's report (its own account; the planner verifies it) |
 | `review.md` | The review sheet |
 | `test.log` | Test output (with `run --review`) |
+| `models.json` | Model of each call, used by `--resume` |
 | `*-prompt.md`, `*.log` | The prompts actually sent and the raw output streams (you can `tail -f` them) |
-| `summary.md` | Same as the command output: exit codes and usage of each call, overreach check, test result, report, review, git status |
 | `.done` | Outputs are final and can be cleaned up by age |
 
 Exit codes: 0 means every call finished normally (not that the work passed); 2 means a call failed. The planner makes the final call: green tests only prove that the assertions that ran hold.
 
-**Overreach check**: before and after the worker runs, `wf` compares the owner-authored files (`.workflow/decisions/`, `architecture.md`, `.workflow/skills/`, `AGENTS.md`); anything the worker changed is listed in the summary. Changes that existed before dispatch don't count.
+**Overreach check**: before and after the worker runs, `wf` compares the owner-authored files (`.workflow/decisions/`, `architecture.md`, `.workflow/skills/`, `AGENTS.md`); anything the worker changed is listed in the output. Changes that existed before dispatch don't count.
 
 **Read-only**: cursor uses its read-only mode; claude has editing tools disabled; codex is constrained by the prompt. None of them run in a sandbox.
 
@@ -248,12 +256,12 @@ ai-workflow/
 ├── wf/               # the command-line tool (standard library only)
 │   ├── cli.py        # command entry and config loading
 │   ├── agent.py      # call primitive: three backends, timeout kills the process tree, extracts the final reply
-│   ├── dispatch.py   # run / review: implement, overreach check, tests, review, summary
+│   ├── dispatch.py   # run / review: implement, overreach check, tests, review
 │   ├── install.py    # init: project the kit, skill links, hook entries, ignore rules
 │   ├── hook.py       # hook: inject context at session start and on each prompt
 │   ├── kit/          # the workflow itself; wf init copies it into the project's .workflow/kit/
 │   │   ├── discipline.md  adr.md
-│   │   ├── skills/   # grill / planner / finishing / cleaning / holistic / challenge (with brief template, worker/review/challenger preambles, red-team and cold-read prompts)
+│   │   ├── skills/   # grill / planner / finishing / cleaning / holistic / challenge (with brief template, worker and reviewer preambles and resume notes, challenger, red-team, and cold-read prompts)
 │   │   └── workflow.env.example
 │   └── seed/         # placed in the project on first install: AGENTS.md
 ├── tests/            # end-to-end tests with fake CLIs in place of models

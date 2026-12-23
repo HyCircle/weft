@@ -1,8 +1,9 @@
-"""wf 命令入口:init / ask / run / review / hook。"""
+"""wf 命令入口:init / ask / run / review / log / hook。"""
 
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from importlib.metadata import version
@@ -61,18 +62,23 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("model", help="worker|review,或「后端/模型」")
     p.add_argument("prompts", nargs="+", type=Path, help="提示词文件,按顺序拼接")
     p.add_argument("--out", type=Path, help="回复写入此文件(默认打印)")
-    p.add_argument("--log", type=Path, help="原始输出流日志(默认 --out 旁的 .log)")
+    p.add_argument("--log", type=Path, help="原始输出流日志(默认 --out 旁的 .log;都没给时放 scratchpad)")
     p.add_argument("--timeout", type=int, default=1200, help="秒,0 为不限(默认 1200)")
     p.add_argument("--write", action="store_true", help="允许改文件")
 
     p = sub.add_parser("run", help="派 worker 施工,可选跑测试与独立审查")
-    p.add_argument("brief", type=Path)
-    p.add_argument("--model", default="worker")
+    p.add_argument("brief", type=Path, help="派单文件;续接时写还要做什么")
+    p.add_argument("--model", help="默认 worker")
+    p.add_argument("--resume", metavar="RUN", help="接着上次运行(run 目录)的 worker 会话")
     p.add_argument("--review", nargs="?", const="review", metavar="MODEL", help="施工后跑测试与独立审查")
 
-    p = sub.add_parser("review", help="对当前工作树做独立审查(不跑测试)")
-    p.add_argument("brief", type=Path, help="写明改动意图的文件:提交说明草稿、触发这次修改的问题")
-    p.add_argument("--model", default="review")
+    p = sub.add_parser("review", help="对改动做独立审查(不跑测试);默认审工作树的全部改动,只审一部分写在 brief 里")
+    p.add_argument("brief", type=Path, help="写明改动意图的文件;续接时写上轮每条意见怎么处理的")
+    p.add_argument("--model", help="默认 review")
+    p.add_argument("--resume", metavar="RUN", help="复审:接着上次运行(run 目录)的审查会话,只核对上轮问题")
+
+    p = sub.add_parser("log", help="查一次 run / review 进行到哪:最近一次动静和最近 10 个动作")
+    p.add_argument("run", help="run 目录名,run / review 一开始就输出")
 
     p = sub.add_parser("hook", help="供 agent 的 hook 调用:向会话注入上下文")
     p.add_argument("event", choices=["session-start", "prompt"])
@@ -92,32 +98,42 @@ def main(argv: list[str] | None = None) -> int:
         return hook(a.event)
 
     root = _root(Path.cwd())
+    if a.cmd == "log":
+        from wf.dispatch import progress
+        print(progress(root, a.run))
+        return 0
+
     cfg = _config(root)
     if a.cmd == "ask":
         from wf.agent import call
         prompt = "\n\n".join(f.read_text(encoding="utf-8") for f in a.prompts)
-        log = a.log or (a.out.with_suffix(".log") if a.out else root / ".workflow/scratchpad/ask.log")
-        rc, text, usage = call(_model(a.model, cfg), prompt, log=log, cwd=root, timeout=a.timeout, write=a.write)
+        log = a.log or (a.out.with_suffix(".log") if a.out else root / f".workflow/scratchpad/ask-{os.getpid()}.log")
+        rc, text = call(_model(a.model, cfg), prompt, log=log, cwd=root, timeout=a.timeout, write=a.write)
         if a.out:
             a.out.parent.mkdir(parents=True, exist_ok=True)
             a.out.write_text(text + "\n", encoding="utf-8")
         else:
             print(text)
-        print(f"退出码 {rc} · 用量 {usage or '未知'} · 日志 {log}", file=sys.stderr)
+        if rc != 0:
+            print(f"外呼失败(退出码 {rc}),日志 {log}", file=sys.stderr)
         return rc
 
-    from wf.dispatch import Run
+    from wf.dispatch import Run, load_session
     if not a.brief.is_file():
         sys.exit(f"✗ brief 文件不存在: {str(a.brief)[:80]}(参数是文件路径,不是正文)")
+    reviewing = a.cmd == "review"
+    if a.resume:
+        if a.model:
+            sys.exit("✗ --resume 沿用上次的模型,不能再指定 --model")
+        model, session = load_session(root, a.resume, "review" if reviewing else "report")
+    else:
+        model, session = _model(a.model or ("review" if reviewing else "worker"), cfg), ""
     run = Run(root, a.brief, cfg)
     if a.cmd == "run":
-        run.work(_model(a.model, cfg))
+        run.work(model, session)
         if a.review:
             run.test()
             run.review(_model(a.review, cfg))
-        else:
-            run.lines.append("测试与审查: 未运行(没加 --review)")
     else:
-        run.lines.append("测试: wf review 不跑测试,由负责人自己跑")
-        run.review(_model(a.model, cfg))
+        run.review(model, session)
     return run.finish()

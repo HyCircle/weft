@@ -33,7 +33,7 @@
 另外两类角色由 `wf` 外呼，你不直接和它们对话：
 
 - **worker**：外部 CLI（`cursor-agent`、`codex` 或 `claude`）里的模型，按 brief 在当前工作树改代码，不 commit，最终回复就是报告。
-- **reviewer**：只读的外部模型，读当前改动和 brief，输出问题清单。
+- **reviewer**：只读的外部模型，读改动和 brief，判断能不能放心提交，并列出问题。
 
 ### 文档各有其家
 
@@ -138,7 +138,7 @@ holistic   （按需）通读全局 → 找跨 ADR 问题 → 整体方案 → �
 challenge  （按需外审）结论质疑 / 审方案 / 冷读 → 逐条结算 → 设计项交用户
 ```
 
-不是每项任务都要走完整流程。简单的局部修改，planner 直接自己改；要你拍板的事才需要 `/grill`；施工审只在风险值得时才加，提交前的审查只看会改变行为的改动。同一个问题修两轮还没好，agent 会停下向你说明，不接着修第三轮。
+不是每项任务都要走完整流程。简单的局部修改，planner 直接自己改；要你拍板的事才需要 `/grill`；施工审只在风险值得时才加，提交前的审查只看会改变行为的改动，默认一轮，修过阻断问题才复审一次。同一个问题修两轮还没好，agent 会停下向你说明，不接着修第三轮。
 
 ### planner 派单：写一份 brief
 
@@ -147,7 +147,7 @@ brief 放在会话目录 `.workflow/scratchpad/<会话 UUID>/WO-current.md`，�
 ```markdown
 # 给缓存层加 TTL
 
-目标：缓存条目在写入 10 分钟后自动过期，读到过期条目时回源
+目标：缓存条目在写入 10 分钟后自动过期，读到过期条目时回源；网页每次打开都会读缓存
 
 依据与边界：ADR-0003；只改 src/cache/，不动公共接口
 
@@ -159,14 +159,22 @@ brief 放在会话目录 `.workflow/scratchpad/<会话 UUID>/WO-current.md`，�
 ```bash
 wf run <brief>                      # worker 施工，结果交回 planner 判断
 wf run <brief> --review             # 施工 + 测试 + 独立审查
-wf review <brief> [--model 模型]   # 对当前工作树做独立审查（不跑测试）；brief 可以是派单，也可以是提交说明草稿
+wf run --resume <run 目录> <说明>   # 接着那次的 worker 会话返工，或做完超时的活
+wf review <brief> [--model 模型]   # 独立审查（不跑测试），默认审工作树相对 HEAD 的全部改动
+                                    # 只审一部分、或审已提交的，在 brief 里写明范围
+wf review --resume <run 目录> <说明> # 复审：同一个审查员只核对上一轮的问题
 wf ask <模型> <提示词文件...> [--out 文件] [--write]
                                     # 外呼原语，默认只读：外审、方案审、冷读、结论质疑都用它
+wf log <run 目录名>                 # 怀疑卡住时查一次：最近一次动静在多久前、最近 10 个动作
 wf init [--track|--no-track] [--backends cc,codex,cursor]
 wf hook session-start|prompt        # 供 agent 的 hook 调用，平时不用手动跑
 ```
 
-模型参数可写 `worker` / `review` 或「后端/模型」。worker 与 reviewer 的提示词开头都附上 discipline。reviewer 从两方面审：纪律（补丁、多余机制、同义反复的测试）和意图（是否解决了根因、有没有更简单通用的改法）。
+`run` / `review` 只输出 run 目录名和各外呼的完整回复；失败或超时时加上原因和最后几个动作，worker 改了负责人的文件时列出来。
+
+模型参数可写 `worker` / `review` 或「后端/模型」。worker 与 reviewer 的提示词开头都附上 discipline。reviewer 只报同时满足三条的问题：由这次改动引入（或改动没真正解决问题）、在 brief 写的使用场景里会发生、说得出错误结果；多余的机制、更简单的改法和既有问题放在末尾，每条一句。所以提交审查的 brief 要写使用场景。
+
+`--resume` 用后端自己的会话续接，不用重新交代背景；模型和会话 ID 取自那次 run 目录，中途停掉的也能续接。
 
 每次 `run` / `review` 在 `.workflow/scratchpad/runs/<时间戳>-<随机后缀>/` 下留档：
 
@@ -176,13 +184,13 @@ wf hook session-start|prompt        # 供 agent 的 hook 调用，平时不用�
 | `report.md` | worker 报告（自述，需要 planner 核实） |
 | `review.md` | 审查单 |
 | `test.log` | 测试输出（`run --review` 时） |
+| `models.json` | 各外呼用的模型，供 `--resume` 使用 |
 | `*-prompt.md`、`*.log` | 实际发出的提示词与原始输出流（可 `tail -f`） |
-| `summary.md` | 与命令输出相同的汇总：各外呼退出码与用量、越界检查、测试结果、报告、审查单、git status |
 | `.done` | 产物已定、可以按时间清理 |
 
 命令退出码：0 表示各外呼正常结束（不代表通过），2 表示有外呼失败。是否放行由 planner 判断：测试全绿只能说明跑过的断言成立。
 
-**越界检查**：worker 施工前后对比负责人著作的文件（`.workflow/decisions/`、`architecture.md`、`.workflow/skills/`、`AGENTS.md`），worker 动过的会列在汇总里。派单前已有的改动不算。
+**越界检查**：worker 施工前后对比负责人著作的文件（`.workflow/decisions/`、`architecture.md`、`.workflow/skills/`、`AGENTS.md`），worker 动过的会列在输出里。派单前已有的改动不算。
 
 **只读**：cursor 用它的只读模式；claude 禁用编辑类工具；codex 靠提示词约束。三者都不启用沙箱。
 
@@ -248,12 +256,12 @@ ai-workflow/
 ├── wf/               # 命令行工具（纯标准库）
 │   ├── cli.py        # 命令入口与配置读取
 │   ├── agent.py      # 外呼原语：三个后端、超时杀进程树、提取最终回复
-│   ├── dispatch.py   # run / review：施工、越界检查、测试、审查、汇总
+│   ├── dispatch.py   # run / review：施工、越界检查、测试、审查
 │   ├── install.py    # init：投影 kit、技能链接、hook 登记、忽略规则
 │   ├── hook.py       # hook：会话开始与每轮提问时注入上下文
 │   ├── kit/          # 机制本体，wf init 整包复制成目标项目的 .workflow/kit/
 │   │   ├── discipline.md  adr.md
-│   │   ├── skills/   # grill / planner / finishing / cleaning / holistic / challenge（含 brief 模板、worker/审查/质疑者开场白、红队与冷读提示词）
+│   │   ├── skills/   # grill / planner / finishing / cleaning / holistic / challenge（含 brief 模板，worker 与审查员的开场白和续接说明，质疑者、红队与冷读提示词）
 │   │   └── workflow.env.example
 │   └── seed/         # 首次安装时放进目标项目：AGENTS.md
 ├── tests/            # 用假 CLI 替代模型的端到端测试

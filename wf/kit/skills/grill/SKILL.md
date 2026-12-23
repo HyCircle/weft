@@ -9,7 +9,7 @@ description: 和用户把一个设计、方案或决定问清楚再定下来：�
 
 ## 开工
 
-discipline 已在会话开始时注入，没有就先读它；再按 AGENTS 文档路由读相关的 architecture、ADR 与代码。本会话的产物放 `.workflow/scratchpad/<会话 UUID>/`。
+按 AGENTS 文档路由读相关的 architecture、ADR 与代码。本会话的产物放 `.workflow/scratchpad/<会话 UUID>/`。
 
 ## 1. 记下意图
 

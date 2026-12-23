@@ -1,27 +1,26 @@
-"""派单与审查:worker 在当前工作树施工,之后可选跑测试与独立审查,结果汇总回给负责人。
+"""派单与审查:worker 在当前工作树施工,之后可选跑测试与独立审查;负责人读到的就是各外呼的完整回复。
 
-每次运行的产物放 .workflow/scratchpad/runs/<时间戳>/:brief.md 快照、提示词、报告、审查单、日志、summary.md。
+每次运行的产物放 .workflow/scratchpad/runs/<时间戳>/:brief.md 快照、提示词、报告、审查单、日志,
+以及 models.json(各外呼用的模型,供 --resume 续接)。
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
 
 from wf import KIT
-from wf.agent import call
+from wf.agent import call, last_steps, read_events, session_id
 
 # 负责人著作的文件;worker 改动它们属越界
 PROTECTED = (".workflow/decisions", ".workflow/architecture.md", ".workflow/skills", ".workflow/patterns", "AGENTS.md")
 TIMEOUT_WORKER, TIMEOUT_REVIEW, TIMEOUT_TEST = 1800, 1200, 600
-
-
-def _git(root: Path, *args: str) -> str:
-    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=True).stdout
 
 
 def _protected_state(root: Path) -> dict[str, str]:
@@ -36,9 +35,34 @@ def _protected_state(root: Path) -> dict[str, str]:
     return state
 
 
-def _prompt(preamble: str, brief: str, test_cmd: str) -> str:
-    text = (KIT / "skills/planner" / preamble).read_text(encoding="utf-8").replace("__TEST_CMD__", test_cmd or "(未配置)")
-    return f"{(KIT / 'discipline.md').read_text(encoding='utf-8')}\n\n{text}{brief}"
+def _run_dir(root: Path, run: str) -> Path:
+    """run 目录:路径,或 runs/ 下的目录名。"""
+    return Path(run) if Path(run).is_dir() else root / ".workflow/scratchpad/runs" / run
+
+
+def progress(root: Path, run: str) -> str:
+    """一次运行进行到哪:多久了、最近一次动静在多久前、最近 10 个动作。"""
+    d = _run_dir(root, run)
+    logs = [log for name in ("report", "review") if (log := d / f"{name}.log").is_file()]
+    if not logs:
+        sys.exit(f"✗ {run} 没有外呼日志")
+    log, now = logs[-1], time.time()
+    if (d / ".done").is_file():
+        state = "已结束"
+    else:
+        started, touched = (d / "brief.md").stat().st_mtime, log.stat().st_mtime
+        state = f"已运行 {(now - started) / 60:.0f} 分钟,最近一次动静在 {(now - touched) / 60:.0f} 分钟前"
+    return f"{state}\n{last_steps(read_events(log), 10)}"
+
+
+def load_session(root: Path, previous: str, name: str) -> tuple[str, str]:
+    """从上一次运行取出某个外呼的 (模型, 会话 ID)。"""
+    d = _run_dir(root, previous)
+    models, log = d / "models.json", d / f"{name}.log"
+    session = session_id(read_events(log)) if models.is_file() and log.is_file() else ""
+    if not session:
+        sys.exit(f"✗ {previous} 没有可续接的{'审查' if name == 'review' else '施工'}会话;去掉 --resume 重新开始")
+    return json.loads(models.read_text(encoding="utf-8"))[name], session
 
 
 class Run:
@@ -49,32 +73,38 @@ class Run:
         self.dir = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=runs))
         shutil.copyfile(brief_path, self.dir / "brief.md")
         self.brief = (self.dir / "brief.md").read_text(encoding="utf-8")
-        self.lines = [f"run 目录: {self.dir}", f"派单前: {_git(root, 'rev-parse', '--short', 'HEAD').strip()} "
-                      f"({_git(root, 'branch', '--show-current').strip()})"]
+        print(f"run: {self.dir.name}(续接用 --resume)", flush=True)
         self.sections: list[tuple[str, str]] = []
+        self.models: dict[str, str] = {}
         self.failed = False
 
-    def _agent(self, name: str, spec: str, preamble: str, *, write: bool, timeout: int) -> str:
-        prompt = _prompt(preamble, self.brief, self.cfg.get("WF_TEST_CMD", ""))
+    def _agent(self, name: str, spec: str, *, write: bool, timeout: int, resume: str) -> str:
+        """新会话附 discipline 与开场白;续接的会话里已经有了,只发续接说明。"""
+        role = "worker" if name == "report" else name
+        text = (KIT / f"skills/planner/{role}-{'resume' if resume else 'preamble'}.md").read_text(encoding="utf-8")
+        text = text.replace("__TEST_CMD__", self.cfg.get("WF_TEST_CMD") or "(未配置)")
+        prompt = text + self.brief
+        if not resume:
+            prompt = f"{(KIT / 'discipline.md').read_text(encoding='utf-8')}\n\n{prompt}"
         (self.dir / f"{name}-prompt.md").write_text(prompt, encoding="utf-8")
-        rc, text, usage = call(spec, prompt, log=self.dir / f"{name}.log", cwd=self.root, timeout=timeout, write=write)
+        self.models[name] = spec  # 外呼前就写下,中途被停掉也能续接
+        (self.dir / "models.json").write_text(json.dumps(self.models) + "\n", encoding="utf-8")
+        rc, text = call(spec, prompt, log=self.dir / f"{name}.log", cwd=self.root, timeout=timeout, write=write, resume=resume)
         (self.dir / f"{name}.md").write_text(text + "\n", encoding="utf-8")
-        self.lines.append(f"{name}: {spec} · 退出码 {rc} · 用量 {usage or '未知'}")
         self.failed |= rc != 0
         return text
 
-    def work(self, spec: str) -> None:
+    def work(self, spec: str, resume: str = "") -> None:
         before = _protected_state(self.root)
-        text = self._agent("report", spec, "worker-preamble.md", write=True, timeout=TIMEOUT_WORKER)
+        self.sections.append(("worker 报告", self._agent("report", spec, write=True, timeout=TIMEOUT_WORKER, resume=resume)))
         after = _protected_state(self.root)
-        touched = sorted(p for p in before.keys() | after.keys() if before.get(p) != after.get(p))
-        self.lines.append(f"越界改动(负责人著作的文件): {', '.join(touched) if touched else '无'}")
-        self.sections.append(("worker 报告(自述,待核实)", text))
+        if touched := sorted(p for p in before.keys() | after.keys() if before.get(p) != after.get(p)):
+            self.sections.append(("越界:worker 改了负责人的文件", "\n".join(touched)))
 
     def test(self) -> None:
         cmd = self.cfg.get("WF_TEST_CMD")
         if not cmd:
-            self.lines.append("测试: 未配置 WF_TEST_CMD,未运行")
+            self.sections.append(("测试", "未配置 WF_TEST_CMD,未运行"))
             return
         try:
             p = subprocess.run(cmd, shell=True, cwd=self.root, capture_output=True, text=True, timeout=TIMEOUT_TEST)
@@ -82,21 +112,14 @@ class Run:
         except subprocess.TimeoutExpired as e:
             rc, out = 124, f"{e.stdout or ''}{e.stderr or ''}\n<<<超时 {TIMEOUT_TEST} 秒>>>"
         (self.dir / "test.log").write_text(out, encoding="utf-8")
-        self.lines.append(f"测试: `{cmd}` → {'通过' if rc == 0 else f'失败(退出码 {rc})'},全文见 test.log")
-        if rc != 0:
-            self.sections.append(("测试输出尾部", "\n".join(out.splitlines()[-30:])))
+        result = f"`{cmd}` 通过" if rc == 0 else f"`{cmd}` 失败(退出码 {rc}),全文见 test.log\n" + "\n".join(out.splitlines()[-30:])
+        self.sections.append(("测试", result))
 
-    def review(self, spec: str) -> None:
-        text = self._agent("review", spec, "review-preamble.md", write=False, timeout=TIMEOUT_REVIEW)
-        self.sections.append((f"独立审查({spec})", text))
+    def review(self, spec: str, resume: str = "") -> None:
+        self.sections.append(("独立审查", self._agent("review", spec, write=False, timeout=TIMEOUT_REVIEW, resume=resume)))
 
     def finish(self) -> int:
-        status = _git(self.root, "status", "--short") or "(工作树干净)\n"
-        parts = ["═══════ 回给负责人 ═══════", *self.lines, ""]
-        for title, body in [*self.sections, ("git status", status.rstrip())]:
-            parts += [f"──── {title} ────", body.rstrip(), ""]
-        summary = "\n".join(parts)
-        (self.dir / "summary.md").write_text(summary, encoding="utf-8")
-        print(summary)
+        for title, body in self.sections:
+            print(f"\n## {title}\n\n{body}" if len(self.sections) > 1 else f"\n{body}")
         (self.dir / ".done").touch()
         return 2 if self.failed else 0

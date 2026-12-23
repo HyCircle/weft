@@ -11,8 +11,6 @@
 - `WF_WORKER_MODEL` — 施工。
 - `WF_REVIEW_MODEL` — 审查、外审与结论质疑，选择与 worker 不同的模型家族。
 
-换型号 / 换厂就改这两个值,不要在 skill 里写死具体型号。
-
 ## 协作约定
 
 <用户对本项目所有 agent 都适用的要求，每条一句，如提交规范、项目内分工。跨项目的个人偏好(交流方式、汇报格式)放用户级文件(Codex `~/.codex/AGENTS.md`，Claude Code `~/.claude/CLAUDE.md`)，不在这里重复。>
