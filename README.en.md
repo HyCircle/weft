@@ -25,8 +25,8 @@ This repository is the **single source** of the workflow. It installs as a comma
 |---|---|---|
 | `/grill` | Settle it with you | For anything you have to decide (system design, trade-offs, document structure): records your intent and your own words, checks every fact it can itself, then each round lists the open questions, numbered, each with a recommended answer, so "agree" accepts it. When nothing is open, the result goes into an ADR, TODO, or a brief. No code. |
 | `/planner` | Owner | Owns the outcome of the task. Reads the current state and weighs uncertainty, risk, and whether delegating pays off. Then either does the work itself or writes a short brief and dispatches it. Finally it verifies the result and decides whether the task is done. Keeps working notes as it goes, and runs `wf review` before handing you a change or a conclusion. |
-| `/finishing` | Wrap-up | The agent that did the work writes a session archive (the user's own words, decisions and reasons, verified vs. unverified conclusions, open items), sorts what was learned to where it belongs (skill candidates: none by default, at most two; feedback on the workflow itself is recorded separately), rewrites the relevant TODO items in the standard format, and replies with a handoff and an opening prompt for the next session. |
-| `/cleaning` | Cleanup | Run on demand (every few sessions, or when docs look stale). Screens skill candidates from recent archives and collects workflow feedback; reviews project skills, collaboration conventions, and agent-private memory; reads and tidies TODO item by item; sweeps everything inside the project's writable scope; prunes old scratch and old archives. Mechanical fixes are applied directly; judgment calls go into one confirmation list you tick off. |
+| `/finishing` | Wrap-up | The agent that did the work writes a session archive (the user's own words, decisions and reasons, verified vs. unverified conclusions, open items, where the lessons belong), rewrites the relevant TODO items, and replies with a handoff, an opening prompt, and how many archives await cleanup. It leaves slow-changing documents such as skills and conventions alone. |
+| `/cleaning` | Cleanup | Run on demand (at around 10 pending archives, or when docs look stale). Weighs the candidates of several sessions together and updates project skills and collaboration conventions mainly by rewriting and merging; checks that recent changes landed; tidies TODO item by item; sweeps everything inside the project's writable scope; prunes bulky old scratch (archives, notes, and other text are all kept). Fixes backed by evidence are applied directly; judgment calls go into one list for you to confirm. |
 | `/holistic` | Overall review | Run on a strong model when the project grows complex or a major phase ends. Reads architecture, every ADR, and the key code; finds cross-ADR conflicts, overlap, seam bugs, and needless complexity; proposes an overall plan to merge, delete, and simplify, then executes what you confirm. |
 
 Two more roles are called by `wf`. You don't talk to them directly:
@@ -46,7 +46,7 @@ Two more roles are called by `wf`. You don't talk to them directly:
 | `.workflow/TODO.md` | Next steps, things waiting on others, and known issues. At most two lines per item, no progress notes; deleted when done. | Yes, in track mode |
 | `.workflow/skills/<name>/` | Project skills per task type: steps, pitfalls, verification checklist. `wf init` links them into each agent's skill entry; listed in `AGENTS.md` | Yes, in track mode |
 | `.workflow/scratchpad/` | Session directories (`<session-UUID>/`, with working notes and briefs), run outputs, and other temporary files | No |
-| `.workflow/scratchpad/_archive/` | Session archives written by finishing, kept long-term on this machine and skipped by routine cleanup | No |
+| `.workflow/scratchpad/_archive/` | Session archives written by finishing, kept long-term on this machine; cleanup never deletes them | No |
 
 ---
 
@@ -116,7 +116,7 @@ WF_REVIEW_MODEL="codex/gpt-6.2-sol"              # independent reviews: a differ
 /finishing                                   # wrap-up: archive, update TODO, hand off
 ```
 
-In the next session, paste the "opening prompt for the next session" from the handoff and carry on. Every few sessions, run `/cleaning`; when the project grows complex, run `/holistic` on a strong one.
+In the next session, paste the "opening prompt for the next session" from the handoff and carry on. The wrap-up tells you how many archives are pending; at around 10, run `/cleaning`; when the project grows complex, run `/holistic` on a strong one.
 
 ---
 
@@ -130,13 +130,13 @@ planner    read goal and current state → triage → do it yourself OR write a 
            → wf review before handing over a change or conclusion → settled findings sent with the result
 worker     implement within the brief's goal and boundaries; report results, deviations, contradictions
 reviewer   read-only review of whatever the brief names; list of problems
-finishing  write archive → sort what was learned → rewrite TODO items → hand off
-cleaning   (on demand) screen skill candidates, collect workflow feedback → knowledge layer and TODO → repo-wide sweep
-           → prune scratch and archives → fix mechanical items, list judgment calls
+finishing  write archive (lessons recorded as candidates) → rewrite TODO items → hand off
+cleaning   (on demand) weigh candidates from several sessions → knowledge layer and TODO → repo-wide sweep
+           → prune old scratch → fix mechanical items, list judgment calls
 holistic   (on demand) read the whole design → find cross-ADR problems → overall plan → execute after user confirms
 ```
 
-Not every task needs the full cycle. The planner makes small local fixes itself. `/grill` is only for things you need to decide. Independent review is one round, plus one follow-up if a problem that had to be solved was fixed; pure wording and formatting changes are not reviewed. If the same problem survives two rounds of fixes, the agent stops and explains instead of trying a third.
+Not every task needs the full cycle. The planner makes small local fixes itself. `/grill` is only for things you need to decide. Independent review is one round, after which the owner checks its own fixes; if the change has grown, it asks you before a follow-up review; pure wording and formatting changes are not reviewed. If the same problem survives two rounds of fixes, the agent stops and explains instead of trying a third.
 
 ### Dispatching: write a brief
 
@@ -193,7 +193,7 @@ Exit codes: 0 means every call finished normally (not that the work passed); 2 m
 
 `/finishing` has the main agent of the session write the archive itself: `.workflow/scratchpad/_archive/NN-YYYYMMDD-<slug>.md`, whose first line records the backend, session UUID, branch, and HEAD. The writer is the agent that did the work and saw the tool output and the failed attempts, so nothing has to be extracted and compacted afterwards. The user's constraints, corrections, and decisions are quoted verbatim; verified and unverified conclusions are listed separately.
 
-Archives are cold storage: not read by default, only when you need to trace something back. Experience that should be picked up next time you do the same kind of task belongs in a project skill. `/cleaning` lists old archives that can go, for you to confirm. Archives are kept long-term on your machine, but git ignores them. **They are not a backup.**
+When you continue earlier work, the next session starts by reading that session's archive; the others are read only when you need to trace something back; `/cleaning` moves processed ones, unchanged, to `_archive/old/`. Experience that should be picked up next time you do the same kind of task belongs in a project skill. Archives are kept long-term on your machine and `/cleaning` never deletes them, but git ignores them. **They are not a backup.**
 
 ---
 
@@ -209,7 +209,7 @@ your-project/
 │   │   └── workflow.env.example
 │   ├── decisions/                   # ADRs, created when the first one is written per adr.md
 │   ├── architecture.md  TODO.md     # you create these
-│   ├── skills/<name>/SKILL.md       # project skills, created when cleaning merges the first one
+│   ├── skills/<name>/SKILL.md       # project skills, created by cleaning once you agree
 │   ├── workflow.env                 # local config (including the per-prompt WF_REMINDER)
 │   └── scratchpad/                  # scratch outputs (including <session-UUID>/, runs/, and _archive/)
 ├── .claude/skills/<skill> → ../../.workflow/{kit/skills,skills}/<skill>   # --backends cc
