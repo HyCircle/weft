@@ -1,4 +1,4 @@
-"""wf 命令入口:init / ask / run / review / log / hook。"""
+"""wf 命令入口:init / add / ask / run / review / log / hook。"""
 
 from __future__ import annotations
 
@@ -58,6 +58,10 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--no-track", dest="track", action="store_false", help="整个 .workflow/ 与 AGENTS.md 都不进 git")
     p.add_argument("--backends", help="逗号分隔:cc,codex,cursor(默认沿用已装的后端,首次为 cc)")
 
+    p = sub.add_parser("add", help="把可选工具和它的技能装到本机,重跑即更新;不带名字时列出")
+    p.add_argument("name", nargs="?")
+    p.add_argument("--from", dest="source", help="工具的地址或本机目录(默认取目录里的地址)")
+
     for cmd, role, about in (
             ("run", "worker", "派 worker 施工,可选跑测试与独立审查"),
             ("review", "review", "独立审查 brief 指定的对象(改动、现有代码、方案、结论、文档),没指定就审当前改动"),
@@ -84,6 +88,13 @@ def main(argv: list[str] | None = None) -> int:
             sys.exit(f"✗ 未知后端: {', '.join(bad)}")
         track = installed_track(root) if a.track is None else a.track
         return init(root, track, backends)
+
+    if a.cmd == "add":
+        from wf.tools import add, listing
+        if a.name:
+            return add(a.name, a.source)
+        print(listing())
+        return 0
 
     if a.cmd == "hook":
         from wf.hook import run as hook

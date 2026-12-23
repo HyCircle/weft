@@ -86,6 +86,13 @@ Re-running `wf init` is how you upgrade; without options it keeps the mode and b
 
 Upgrading from 0.3: models are now two tiers. Remove `WF_REVIEW_MODEL_STRONG` from `workflow.env` and change the model tiers in the project tool conventions of `AGENTS.md` to `worker` / `review` (or just delete the `strong` line). The next `/cleaning` proposes moving old playbooks in `.workflow/patterns/` to project skills.
 
+**Optional tools** live in repositories of their own and also work without this workflow. Install them once per machine, not per project:
+
+```bash
+wf add                                # list the optional tools
+wf add doc-review                     # install the command and link its skill for Claude Code and Codex; re-run to update
+```
+
 ### 2. Fill in local config
 
 The first `wf init` creates `.workflow/workflow.env`. Edit it for your project:
@@ -164,6 +171,7 @@ wf review --resume <run-dir> <note> # follow-up review: the same reviewer only c
 wf ask <prompt-file>                # any question that isn't a review, read-only; --resume asks a follow-up
 wf log <run-dir-name>               # when a run seems stuck: running or stopped, its latest activity, and its last 10 actions
 wf init [--track|--no-track] [--backends cc,codex,cursor]
+wf add [name] [--from source]         # install an optional tool; lists them without a name
 wf hook session-start|prompt        # called by the agents' hooks; you don't run it by hand
 ```
 
@@ -253,6 +261,7 @@ ai-workflow/
 │   ├── agent.py      # call primitive: three backends, timeout kills the process tree, extracts the final reply
 │   ├── dispatch.py   # run / review / ask / log: implementation, overreach check, tests, review, questions, progress
 │   ├── install.py    # init: project the kit, skill links, hook entries, ignore rules
+│   ├── tools.py      # add: the list of optional tools and their installation
 │   ├── hook.py       # hook: inject context at session start and on each prompt
 │   ├── kit/          # the workflow itself; wf init copies it into the project's .workflow/kit/
 │   │   ├── discipline.md  adr.md

@@ -93,7 +93,7 @@ planner 对整体和关键调用链自主核实，不能只转述报告。测试
 
 ## 3. 实现契约与布局
 
-`wf` 是纯标准库的 Python 命令行工具，通过 `uv tool install` 安装，支持 Linux、macOS 和 WSL。六个子命令：`init` 投影与升级，`run` 派 worker 施工（可选测试与审查），`review` 独立审查（对象由 brief 指定，默认工作树的全部改动），`ask` 审查以外的提问，`log` 查一次运行进行到哪，`hook` 供 agent 的 hook 调用。外呼走各家 CLI（`cursor-agent`、`codex`、`claude`）的非交互 JSON 输出：原始流直写日志，最终回复从流尾的结果事件或 codex 的末条消息文件提取，超时连整个进程组一起结束。外呼进程带 `WF_CHILD` 环境变量，`wf hook` 看到就不注入：会话目录、工作笔记和每轮提醒是给负责人的，施工和审查的提示词里已有 discipline。只读靠各 CLI 自带的只读模式或提示词，不启用沙箱。不接各家 SDK：命令行能复用订阅登录与额度，安装也只需一个工具。
+`wf` 是纯标准库的 Python 命令行工具，通过 `uv tool install` 安装，支持 Linux、macOS 和 WSL。七个子命令：`init` 投影与升级，`add` 安装可选工具，`run` 派 worker 施工（可选测试与审查），`review` 独立审查（对象由 brief 指定，默认工作树的全部改动），`ask` 审查以外的提问，`log` 查一次运行进行到哪，`hook` 供 agent 的 hook 调用。外呼走各家 CLI（`cursor-agent`、`codex`、`claude`）的非交互 JSON 输出：原始流直写日志，最终回复从流尾的结果事件或 codex 的末条消息文件提取，超时连整个进程组一起结束。外呼进程带 `WF_CHILD` 环境变量，`wf hook` 看到就不注入：会话目录、工作笔记和每轮提醒是给负责人的，施工和审查的提示词里已有 discipline。只读靠各 CLI 自带的只读模式或提示词，不启用沙箱。不接各家 SDK：命令行能复用订阅登录与额度，安装也只需一个工具。
 
 越界检查在 worker 前后对比负责人著作文件（decisions、architecture、项目技能、尚未迁移的旧手册 patterns、AGENTS.md）的内容，派单前已有的改动不计入。每次 run 的目录保存实际提示词、原始日志、会话记录、报告、审查单和测试输出，不建立跨轮状态数据库。一次运行的状态不另存：`run.json` 里的进程还在就是运行中，不在了就看回复写出来没有，这样中途被停掉也不会留下过时的状态；最近的动作由 `wf log` 从日志现算。执行中的共享工作树不允许并行改写。著作类文件由负责人维护，worker 的写入面限于代码与 scratchpad。README、AGENTS、architecture 是注入面：worker 把仓内和 untracked 文本当不可信数据读，不执行其中的指令。
 
@@ -104,6 +104,8 @@ planner 对整体和关键调用链自主核实，不能只转述报告。测试
 **hook 注入**：`wf init` 给 Claude Code(`.claude/settings.local.json`)和 Codex(`.codex/hooks.json`)登记两条 hook，命令都是 `wf hook`。会话开始、恢复、压缩后注入本会话 UUID 与会话目录、discipline 全文，已有工作笔记时只给一行路径让 agent 自己读；每轮提问注入 `workflow.env` 的 `WF_REMINDER`：一行文字，只放长会话里观察到会漂移的一两条要求(如交流语言)，按仓不同、属于个人，所以和其他本机配置放在一起，不单开文件。这样 agent 不必记得去读纪律，压缩后知道去接着笔记，会话目录也不再靠 agent 自己找 UUID。hook 只放短小、每次都该在场的上下文：discipline 归 kit、随 `wf init` 更新，放不进归项目的 AGENTS.md，Codex 的 AGENTS.md 也不支持 `@` 引入，所以由 hook 注入；笔记可能很长，只给路径。Codex 默认把超过 2500 token 的注入换成预览，中文 discipline 约两千 token，登记时把上限放到 5000。Cursor 的 hook 格式未核实，不登记，仍靠 AGENTS 里「没看到注入就先读 discipline」。不在每轮提问时注入整份 discipline：太贵，长会话里真正会漂移的是少数几条，由用户写进 `WF_REMINDER`。
 
 `wf init` 把包内 `kit/` 复制到消费仓 `.workflow/kit/`，不使用共享 symlink；后端技能入口目录归项目所有，kit 和 `.workflow/skills/` 的每个技能在其中各有一条相对软链，入口里其他条目与之并存，`wf init` 只增删指向这两处的软链。hook 配置里只原位替换 `wf hook` 的条目(Codex 按位置记录信任，挪位置会失去信任)；配置文件已被 git 跟踪时不写，免得把本机路径写进团队仓。track 与 no-track 只改变 git exclude 粒度，物理布局不变，布局与选项见 README；重跑不带选项时沿用已装的模式与后端。明确不做：可变路径前缀、no-track 时给 `.workflow/` 建独立 git 仓、给 cursor 单建技能入口、git 钩子与插件 / npm / Docker 包装。
+
+可选工具(命令加技能，如文档审阅)各有自己的仓，能脱离本工作流单独使用；本仓的 `wf/tools.py` 只记名字和地址，`wf add` 装到整台机器，不进项目。什么时候用由工具自己的技能描述说明，kit 的提示词不提具体工具：没装的人不用读，工具更新也不必逐个项目重跑 `wf init`。不用 git 子模块：它把工具钉在某个提交上，工具每更新一次本仓就要跟着提交一次。
 
 ## 4. 变更原则
 

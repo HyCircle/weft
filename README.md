@@ -86,6 +86,13 @@ wf init --no-track                    # 工作流文件完全不进版本库
 
 从 0.3 升级：模型改为两档，自己删掉 `workflow.env` 里的 `WF_REVIEW_MODEL_STRONG`，把 `AGENTS.md`「项目工具约定」里的模型分档改成 `worker` / `review` 两档（删掉 `strong` 那行即可）；旧手册 `.workflow/patterns/` 由下一次 `/cleaning` 提议迁成项目技能。
 
+**可选工具**：各在自己的仓里，也能脱离本工作流单独使用。每台机器装一次，不用逐个项目装：
+
+```bash
+wf add                                # 列出可选工具
+wf add doc-review                     # 装命令，并把技能链接给 Claude Code 和 Codex；重跑即更新
+```
+
 ### 2. 填本机配置
 
 `wf init` 首次运行会生成 `.workflow/workflow.env`，按项目编辑：
@@ -164,6 +171,7 @@ wf review --resume <run 目录> <说明> # 复审：同一个审查员只核对�
 wf ask <提示词文件>                 # 审查以外的提问，只读；也可以 --resume 追问
 wf log <run 目录名>                 # 怀疑卡住时查一次：在运行还是已停掉、最近的动静和 10 个动作
 wf init [--track|--no-track] [--backends cc,codex,cursor]
+wf add [名字] [--from 地址]           # 装可选工具，不带名字时列出
 wf hook session-start|prompt        # 供 agent 的 hook 调用，平时不用手动跑
 ```
 
@@ -253,6 +261,7 @@ ai-workflow/
 │   ├── agent.py      # 外呼原语：三个后端、超时杀进程树、提取最终回复
 │   ├── dispatch.py   # run / review / ask / log：施工、越界检查、测试、审查、提问、查进度
 │   ├── install.py    # init：投影 kit、技能链接、hook 登记、忽略规则
+│   ├── tools.py      # add：可选工具的目录与安装
 │   ├── hook.py       # hook：会话开始与每轮提问时注入上下文
 │   ├── kit/          # 机制本体，wf init 整包复制成目标项目的 .workflow/kit/
 │   │   ├── discipline.md  adr.md

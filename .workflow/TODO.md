@@ -1,8 +1,7 @@
 # TODO
 
 ## 下一步
-- [ ] **改进 doc-review 工具本身**(`~/projects/doc-review`)：先修中文分词与段落配对、文件头不显示，再改界面和操作手感。归档 01。
-- [ ] **doc-review 融入工作流**：工具定型后再定形态(原方案是 `wf doc` 子命令加技能)；track 模式还要忽略 `.workflow/review/`。
+- [ ] **试用 doc-review**：agent 会不会主动用它请用户审文档；常漏就在 kit 里加一句不点名工具的话。安装见 `wf/tools.py`。
 - [ ] **接 pi 当 worker 和 reviewer**(deepseek-flash)：连同查 cursor worker 9 次失败 3 次的原因，可选 `wf run --worktree`。归档 01。
 - [ ] **试用 v0.6 后回看**：审查是否过于频繁，finishing 与 cleaning 的新写法是否好用。本仓已装，是第一个试用项目。
 - [ ] **更新本机 `wf`(现为 0.4.0)和各项目**：试用满意后再做。项目清单见归档 01。

@@ -418,3 +418,34 @@ def test_log_tells_running_finished_and_stopped(fake, repo, capsys):
     assert log().startswith("review 中途被停掉")
     with pytest.raises(SystemExit, match="找不到这次运行"):
         main(["log", "no-such"])
+
+
+def test_add_installs_a_tool_and_keeps_a_skill_that_is_not_ours(tmp_path, monkeypatch, capsys):
+    """真实的 uv 安装一个最小工具:重跑后技能跟着更新,用户自己的同名技能不动。"""
+    src, home = tmp_path / "src", tmp_path / "home"
+    (src / "demo/skill").mkdir(parents=True)
+    (src / "demo/__init__.py").write_text("def main():\n    print('demo')\n")
+    (src / "demo/skill/SKILL.md").write_text("one")
+    (src / "pyproject.toml").write_text(
+        '[project]\nname = "demo-tool"\nversion = "0.1.0"\n[project.scripts]\ndemo-tool = "demo:main"\n'
+        '[build-system]\nrequires = ["hatchling"]\nbuild-backend = "hatchling.build"\n'
+        '[tool.hatch.build.targets.wheel]\npackages = ["demo"]\n')
+    (home / ".claude").mkdir(parents=True)
+    own = home / ".codex/skills/demo-tool"
+    own.mkdir(parents=True)
+    cache = subprocess.run(["uv", "cache", "dir"], capture_output=True, text=True).stdout.strip()
+    for key, value in {"HOME": home, "UV_CACHE_DIR": cache, "UV_TOOL_DIR": tmp_path / "tools", "UV_TOOL_BIN_DIR": tmp_path / "bin"}.items():
+        monkeypatch.setenv(key, str(value))
+
+    assert main(["add", "demo-tool", "--from", str(src)]) == 0
+    skill = home / ".claude/skills/demo-tool/SKILL.md"
+    assert skill.read_text() == "one"
+    assert own.is_dir() and not own.is_symlink() and "已被占用" in capsys.readouterr().out
+
+    (src / "demo/skill/SKILL.md").write_text("two")
+    assert main(["add", "demo-tool", "--from", str(src)]) == 0
+    assert skill.read_text() == "two"
+    assert subprocess.run([tmp_path / "bin/demo-tool"], capture_output=True, text=True).stdout == "demo\n"
+
+    with pytest.raises(SystemExit):
+        main(["add", "unknown"])
