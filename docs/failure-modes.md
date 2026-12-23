@@ -86,5 +86,4 @@
 ## 有意保留的能力
 
 - cursor / codex / claude **三后端**:跨厂异构的第二双眼,也让 worker 可选 Claude 家模型。
-- 方案审(`wf ask` + `wo-review-preamble.md`)保留为显式可选能力,只在错误代价高或用户要求时启用;提交前的 `wf review` 只看会改变行为的改动。
 - `.git/info/exclude` 的 `/.cursor/` `/.agents/` 忽略项。

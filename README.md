@@ -14,26 +14,25 @@
 - **不让同一个模型给自己打分**：审查默认交给和执行者不同家族的模型，比如 Grok 写、GPT 审。
 - **上下文按需读取**：根指令 `AGENTS.md` 只是一张路由表，写明什么情况读什么文档，agent 不预读整套文档。纪律、本会话 UUID 和工作笔记的位置由 hook 在会话开始、压缩后自动注入，不靠 agent 记得去读。
 - **设计保持全局自洽**：ADR 每个主题一份，记录当前设计，是可以修改的慢层；项目变复杂时用 `/holistic` 整体审查、合并和删减。
-- **改动和结论都过另一家模型**：会改变行为的改动在请你同意提交前，由负责人交 `wf review` 独立审一次，结算表和提交请求一起给你；实验结论、重要方案和对外文档交 `/challenge` 外审。
+- **交出去之前先过另一家模型**：会改变行为的改动、实验结论、重要方案和要定稿的文档，交给你之前由负责人用 `wf review` 独立审一次，逐条结算后和结果一起给你。你不用自己记得去请审查。
 - **经验有去处**：会话里学到的东西按性质归位——同类任务的做法进项目技能，本项目的协作要求进 `AGENTS.md`，跨项目的个人偏好进各 agent 的用户级偏好文件，项目事实进项目文档；项目知识都放在仓内，所有 agent 都读得到。
 
 ## 核心概念
 
-### 六个角色（以 skill 形式提供，在主 agent 里用斜杠命令调用）
+### 五个角色（以 skill 形式提供，在主 agent 里用斜杠命令调用）
 
 | 命令 | 角色 | 做什么 |
 |---|---|---|
 | `/grill` | 问清楚再定 | 凡是要你拍板的事（系统设计、方案取舍、文档结构）：先记下你的意图和原话，自己查清能查的事实，再每轮把待定问题编号列出、各附推荐答案，你答「同意」就采纳；没有待定问题后落到 ADR、TODO 或派单。不写代码。 |
-| `/planner` | 负责人 | 对任务结果负责：读现状，判断不确定性、风险和委派是否划算，然后自己做或写短 brief 派出去，最后核实结果、裁决是否完成；边做边维护工作笔记，提交前交 `wf review` 独立审一次。 |
+| `/planner` | 负责人 | 对任务结果负责：读现状，判断不确定性、风险和委派是否划算，然后自己做或写短 brief 派出去，最后核实结果、裁决是否完成；边做边维护工作笔记，交出改动或结论前用 `wf review` 独立审一次。 |
 | `/finishing` | 收尾 | 本轮亲历者写一份会话归档（用户原话、决定与依据、已验证与未验证的结论、未完成项），把学到的东西分到各自去处（技能候选默认没有、最多两条；工作流意见单独记下），按格式更新 TODO，回复交棒和下次开场提示词。 |
 | `/cleaning` | 清理 | 按需运行（攒几轮或文档明显过时时）：筛选近期归档的技能候选、汇总工作流意见，巡检项目技能、协作约定和 agent 私有记忆，逐条理解并整理 TODO，在项目可写范围内全仓巡检，清理旧 scratch 和旧归档；机械项直接改，判断项出一份确认清单，你勾选后执行。 |
 | `/holistic` | 整体审 | 项目变复杂或一个大阶段结束时用强模型执行：通读 architecture、全部 ADR 和关键代码，找跨 ADR 的冲突、重叠、接缝问题和多余复杂度，给出合并、删除、简化的整体方案，你确认后执行。 |
-| `/challenge` | 外审 | 请另一家强模型专门挑一份材料的毛病：实验和数值结论（找反证并亲自复现，最多两轮）、方案与设计稿（对照你的意图）、定稿前的文档（冷读）。你逐条结算。普通编码改动用提交前的 `wf review`，不用它。 |
 
 另外两类角色由 `wf` 外呼，你不直接和它们对话：
 
 - **worker**：外部 CLI（`cursor-agent`、`codex` 或 `claude`）里的模型，按 brief 在当前工作树改代码，不 commit，最终回复就是报告。
-- **reviewer**：只读的外部模型，读改动和 brief，判断能不能放心提交，并列出问题。
+- **reviewer**：只读的外部模型，按 brief 审查改动、现有代码、方案、结论或文档，判断能不能放心用于 brief 说的用途，并列出问题。
 
 ### 文档各有其家
 
@@ -58,7 +57,7 @@
 | Linux、macOS 或 WSL；git | 运行环境 |
 | [uv](https://docs.astral.sh/uv/)（或 pipx）、Python 3.10+ | 安装 `wf`；`wf` 只用标准库 |
 | 至少一个主 agent：Claude Code / Codex / Cursor | 运行 `/grill` `/planner` 等 skill |
-| 派单 CLI：`cursor-agent`、`codex`、`claude` 任选，需已登录 | worker、reviewer 与外审外呼 |
+| 派单 CLI：`cursor-agent`、`codex`、`claude` 任选，需已登录 | 外呼 worker 与 reviewer |
 
 > 不派单、不做审查时，可以不装派单 CLI。
 
@@ -96,7 +95,7 @@ WF_TEST_CMD="uv run pytest"                      # wf run --review 怎么跑测�
 
 # 派单模型，写法为「后端/模型」，后端 cursor | codex | claude，省略前缀时默认 cursor
 WF_WORKER_MODEL="cursor/grok-4.7-high"           # 施工
-WF_REVIEW_MODEL="codex/gpt-6.2-sol"              # 审查、外审、结论质疑：和 worker 不同家族
+WF_REVIEW_MODEL="codex/gpt-6.2-sol"              # 独立审查：和 worker 不同家族
 ```
 
 `cursor/`、`codex/`、`claude/` 指的是**用哪个 CLI 外呼**，和模型属于哪家无关。审查模型要和 worker 属于不同的模型家族。`wf` 命令里可以用 `worker`、`review` 指代这两档。
@@ -125,20 +124,19 @@ WF_REVIEW_MODEL="codex/gpt-6.2-sol"              # 审查、外审、结论质�
 
 ```text
 grill      记下意图 → 查清事实 → 逐轮编号提问、各附推荐 → 没有待定问题
-           → 写或并入 ADR（定稿前冷读）/ 进 TODO / 交 planner
+           → 写或并入 ADR（定稿前独立审查）/ 进 TODO / 交 planner
 planner    读目标和现状 → 分诊 → 自己做 或 写 brief 派单（边做边记工作笔记）
            → 读结果、核实关键调用链 → 裁决 → 按需返工
-           → 提交前 wf review → 结算表连同提交请求交用户
+           → 交出改动或结论前 wf review → 结算表和结果一起交用户
 worker     在 brief 目标和边界内实现，回报结果、偏离和矛盾
-reviewer   只读审查实际改动，输出问题清单
+reviewer   只读审查 brief 指定的对象，输出问题清单
 finishing  写归档 → 学到的东西分去处 → 按格式更新 TODO → 交棒
 cleaning   （按需）筛技能候选、汇总工作流意见 → 知识层与 TODO → 全仓巡检 → 清旧 scratch 与归档
            → 直接修机械项、判断项出确认清单
 holistic   （按需）通读全局 → 找跨 ADR 问题 → 整体方案 → 用户确认后执行
-challenge  （按需外审）结论质疑 / 审方案 / 冷读 → 逐条结算 → 设计项交用户
 ```
 
-不是每项任务都要走完整流程。简单的局部修改，planner 直接自己改；要你拍板的事才需要 `/grill`；施工审只在风险值得时才加，提交前的审查只看会改变行为的改动，默认一轮，修过阻断问题才复审一次。同一个问题修两轮还没好，agent 会停下向你说明，不接着修第三轮。
+不是每项任务都要走完整流程。简单的局部修改，planner 直接自己改；要你拍板的事才需要 `/grill`；独立审查默认一轮，改过必须解决的问题才复审一次；纯措辞和格式的改动不审。同一个问题修两轮还没好，agent 会停下向你说明，不接着修第三轮。
 
 ### planner 派单：写一份 brief
 
@@ -160,33 +158,30 @@ brief 放在会话目录 `.workflow/scratchpad/<会话 UUID>/WO-current.md`，�
 wf run <brief>                      # worker 施工，结果交回 planner 判断
 wf run <brief> --review             # 施工 + 测试 + 独立审查
 wf run --resume <run 目录> <说明>   # 接着那次的 worker 会话返工，或做完超时的活
-wf review <brief> [--model 模型]   # 独立审查（不跑测试），默认审工作树相对 HEAD 的全部改动
-                                    # 只审一部分、或审已提交的，在 brief 里写明范围
+wf review <brief>                   # 独立审查 brief 指定的对象：改动、现有代码、方案、实验结论、文档
+                                    # 没指定就审工作树相对 HEAD 的全部改动；不跑测试
 wf review --resume <run 目录> <说明> # 复审：同一个审查员只核对上一轮的问题
-wf ask <模型> <提示词文件...> [--out 文件] [--write]
-                                    # 外呼原语，默认只读：外审、方案审、冷读、结论质疑都用它
-wf log <run 目录名>                 # 怀疑卡住时查一次：最近一次动静在多久前、最近 10 个动作
+wf ask <提示词文件>                 # 审查以外的提问，只读；也可以 --resume 追问
+wf log <run 目录名>                 # 怀疑卡住时查一次：在运行还是已停掉、最近的动静和 10 个动作
 wf init [--track|--no-track] [--backends cc,codex,cursor]
 wf hook session-start|prompt        # 供 agent 的 hook 调用，平时不用手动跑
 ```
 
-`run` / `review` 只输出 run 目录名和各外呼的完整回复；失败或超时时加上原因和最后几个动作，worker 改了负责人的文件时列出来。
+`run` / `review` / `ask` 只输出 run 目录名和各外呼的完整回复；失败或超时时加上原因和最后几个动作，worker 改了负责人的文件时列出来。
 
-模型参数可写 `worker` / `review` 或「后端/模型」。worker 与 reviewer 的提示词开头都附上 discipline。reviewer 只报同时满足三条的问题：由这次改动引入（或改动没真正解决问题）、在 brief 写的使用场景里会发生、说得出错误结果；多余的机制、更简单的改法和既有问题放在末尾，每条一句。所以提交审查的 brief 要写使用场景。
+三者都可以用 `--model 后端/模型` 临时换模型，单次外呼最长 1 小时。worker 与 reviewer 的提示词开头都附上 discipline。reviewer 判断审查对象能不能放心用于 brief 说的用途，只报同时满足三条的问题：属于审查对象本身、正常使用中会碰到、说得出错误结果。极少见的边缘情形不算，除非一旦发生就无法挽回；多余的机制和更简单的做法放在末尾，每条一句。所以 brief 要写用途和使用场景。
 
 `--resume` 用后端自己的会话续接，不用重新交代背景；模型和会话 ID 取自那次 run 目录，中途停掉的也能续接。
 
-每次 `run` / `review` 在 `.workflow/scratchpad/runs/<时间戳>-<随机后缀>/` 下留档：
+每次 `run` / `review` / `ask` 在 `.workflow/scratchpad/runs/<时间戳>-<随机后缀>/` 下留档：
 
 | 文件 | 内容 |
 |---|---|
-| `brief.md` | 本轮输入快照 |
-| `report.md` | worker 报告（自述，需要 planner 核实） |
-| `review.md` | 审查单 |
+| `worker.md` | worker 报告（自述，需要 planner 核实） |
+| `review.md`、`ask.md` | 审查单、提问的回复 |
 | `test.log` | 测试输出（`run --review` 时） |
-| `models.json` | 各外呼用的模型，供 `--resume` 使用 |
-| `*-prompt.md`、`*.log` | 实际发出的提示词与原始输出流（可 `tail -f`） |
-| `.done` | 产物已定、可以按时间清理 |
+| `run.json` | `wf` 的进程号和各外呼用的模型，供 `--resume` 和 `wf log` 使用 |
+| `*-prompt.md`、`*.log` | 实际发出的提示词（含 brief）与原始输出流（可 `tail -f`） |
 
 命令退出码：0 表示各外呼正常结束（不代表通过），2 表示有外呼失败。是否放行由 planner 判断：测试全绿只能说明跑过的断言成立。
 
@@ -210,7 +205,7 @@ your-project/
 ├── .workflow/
 │   ├── kit/                     # 机制副本（每次 wf init 整体覆盖）
 │   │   ├── discipline.md  adr.md
-│   │   ├── skills/{grill,planner,finishing,cleaning,holistic,challenge}/
+│   │   ├── skills/{grill,planner,finishing,cleaning,holistic}/
 │   │   └── workflow.env.example
 │   ├── decisions/                   # ADR，按 adr.md 著作时创建
 │   ├── architecture.md  TODO.md     # 自己建
@@ -256,12 +251,12 @@ ai-workflow/
 ├── wf/               # 命令行工具（纯标准库）
 │   ├── cli.py        # 命令入口与配置读取
 │   ├── agent.py      # 外呼原语：三个后端、超时杀进程树、提取最终回复
-│   ├── dispatch.py   # run / review：施工、越界检查、测试、审查
+│   ├── dispatch.py   # run / review / ask / log：施工、越界检查、测试、审查、提问、查进度
 │   ├── install.py    # init：投影 kit、技能链接、hook 登记、忽略规则
 │   ├── hook.py       # hook：会话开始与每轮提问时注入上下文
 │   ├── kit/          # 机制本体，wf init 整包复制成目标项目的 .workflow/kit/
 │   │   ├── discipline.md  adr.md
-│   │   ├── skills/   # grill / planner / finishing / cleaning / holistic / challenge（含 brief 模板，worker 与审查员的开场白和续接说明，质疑者、红队与冷读提示词）
+│   │   ├── skills/   # grill / planner / finishing / cleaning / holistic（含 brief 模板，worker 与审查员的开场白和续接说明）
 │   │   └── workflow.env.example
 │   └── seed/         # 首次安装时放进目标项目：AGENTS.md
 ├── tests/            # 用假 CLI 替代模型的端到端测试

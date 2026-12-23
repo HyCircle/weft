@@ -1,14 +1,14 @@
-"""派单与审查:worker 在当前工作树施工,之后可选跑测试与独立审查;负责人读到的就是各外呼的完整回复。
+"""一次运行:施工(worker,可选跑测试与审查)、独立审查(review)或随意提问(ask);负责人读到的就是外呼的完整回复。
 
-每次运行的产物放 .workflow/scratchpad/runs/<时间戳>/:brief.md 快照、提示词、报告、审查单、日志,
-以及 models.json(各外呼用的模型,供 --resume 续接)。
+产物放 .workflow/scratchpad/runs/<时间戳>/:每个角色的提示词(含 brief)、日志与回复,
+以及 run.json(wf 的进程号和各角色用的模型,供 --resume 续接与 wf log 判断状态)。
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import shutil
+import os
 import subprocess
 import sys
 import tempfile
@@ -20,7 +20,7 @@ from wf.agent import call, last_steps, read_events, session_id
 
 # 负责人著作的文件;worker 改动它们属越界
 PROTECTED = (".workflow/decisions", ".workflow/architecture.md", ".workflow/skills", ".workflow/patterns", "AGENTS.md")
-TIMEOUT_WORKER, TIMEOUT_REVIEW, TIMEOUT_TEST = 1800, 1200, 600
+TIMEOUT, TIMEOUT_TEST = 3600, 600
 
 
 def _protected_state(root: Path) -> dict[str, str]:
@@ -35,34 +35,42 @@ def _protected_state(root: Path) -> dict[str, str]:
     return state
 
 
-def _run_dir(root: Path, run: str) -> Path:
-    """run 目录:路径,或 runs/ 下的目录名。"""
-    return Path(run) if Path(run).is_dir() else root / ".workflow/scratchpad/runs" / run
+def _load(root: Path, run: str) -> tuple[Path, dict]:
+    """run 目录(路径,或 runs/ 下的目录名)与其中的 run.json。"""
+    d = Path(run) if Path(run).is_dir() else root / ".workflow/scratchpad/runs" / run
+    if not (d / "run.json").is_file():
+        sys.exit(f"✗ 找不到这次运行: {run}")
+    return d, json.loads((d / "run.json").read_text(encoding="utf-8"))
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 def progress(root: Path, run: str) -> str:
-    """一次运行进行到哪:多久了、最近一次动静在多久前、最近 10 个动作。"""
-    d = _run_dir(root, run)
-    logs = [log for name in ("report", "review") if (log := d / f"{name}.log").is_file()]
-    if not logs:
-        sys.exit(f"✗ {run} 没有外呼日志")
-    log, now = logs[-1], time.time()
-    if (d / ".done").is_file():
-        state = "已结束"
+    """一次运行进行到哪:状态、最近一次动静在多久前、最近 10 个动作。"""
+    d, info = _load(root, run)
+    role = list(info["models"])[-1]
+    log, now = d / f"{role}.log", time.time()
+    if _alive(info["pid"]):
+        started = (d / f"{role}-prompt.md").stat().st_mtime
+        state = f"运行中:已 {(now - started) / 60:.0f} 分钟,最近一次动静在 {(now - log.stat().st_mtime) / 60:.0f} 分钟前"
     else:
-        started, touched = (d / "brief.md").stat().st_mtime, log.stat().st_mtime
-        state = f"已运行 {(now - started) / 60:.0f} 分钟,最近一次动静在 {(now - touched) / 60:.0f} 分钟前"
-    return f"{state}\n{last_steps(read_events(log), 10)}"
+        state = "已结束" if (d / f"{role}.md").is_file() else "中途被停掉,可用 --resume 续接"
+    return f"{role} {state}\n{last_steps(read_events(log), 10)}"
 
 
-def load_session(root: Path, previous: str, name: str) -> tuple[str, str]:
-    """从上一次运行取出某个外呼的 (模型, 会话 ID)。"""
-    d = _run_dir(root, previous)
-    models, log = d / "models.json", d / f"{name}.log"
-    session = session_id(read_events(log)) if models.is_file() and log.is_file() else ""
+def load_session(root: Path, previous: str, role: str) -> tuple[str, str]:
+    """从上一次运行取出某个角色的 (模型, 会话 ID)。"""
+    d, info = _load(root, previous)
+    session = session_id(read_events(d / f"{role}.log")) if role in info["models"] else ""
     if not session:
-        sys.exit(f"✗ {previous} 没有可续接的{'审查' if name == 'review' else '施工'}会话;去掉 --resume 重新开始")
-    return json.loads(models.read_text(encoding="utf-8"))[name], session
+        sys.exit(f"✗ {previous} 没有可续接的 {role} 会话;去掉 --resume 重新开始")
+    return info["models"][role], session
 
 
 class Run:
@@ -71,35 +79,41 @@ class Run:
         runs = root / ".workflow/scratchpad/runs"
         runs.mkdir(parents=True, exist_ok=True)
         self.dir = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%d-%H%M%S-"), dir=runs))
-        shutil.copyfile(brief_path, self.dir / "brief.md")
-        self.brief = (self.dir / "brief.md").read_text(encoding="utf-8")
+        self.brief = brief_path.read_text(encoding="utf-8")
         print(f"run: {self.dir.name}(续接用 --resume)", flush=True)
         self.sections: list[tuple[str, str]] = []
         self.models: dict[str, str] = {}
         self.failed = False
 
-    def _agent(self, name: str, spec: str, *, write: bool, timeout: int, resume: str) -> str:
-        """新会话附 discipline 与开场白;续接的会话里已经有了,只发续接说明。"""
-        role = "worker" if name == "report" else name
-        text = (KIT / f"skills/planner/{role}-{'resume' if resume else 'preamble'}.md").read_text(encoding="utf-8")
-        text = text.replace("__TEST_CMD__", self.cfg.get("WF_TEST_CMD") or "(未配置)")
-        prompt = text + self.brief
-        if not resume:
-            prompt = f"{(KIT / 'discipline.md').read_text(encoding='utf-8')}\n\n{prompt}"
-        (self.dir / f"{name}-prompt.md").write_text(prompt, encoding="utf-8")
-        self.models[name] = spec  # 外呼前就写下,中途被停掉也能续接
-        (self.dir / "models.json").write_text(json.dumps(self.models) + "\n", encoding="utf-8")
-        rc, text = call(spec, prompt, log=self.dir / f"{name}.log", cwd=self.root, timeout=timeout, write=write, resume=resume)
-        (self.dir / f"{name}.md").write_text(text + "\n", encoding="utf-8")
+    def _agent(self, role: str, spec: str, resume: str) -> str:
+        """新会话附 discipline 与开场白;续接的会话里已经有了,只发续接说明。ask 只在开头加一句只读。"""
+        prompt = f"只读：不改动仓库里的文件。\n\n{self.brief}"
+        if role != "ask":
+            text = (KIT / f"skills/planner/{role}-{'resume' if resume else 'preamble'}.md").read_text(encoding="utf-8")
+            prompt = text.replace("__TEST_CMD__", self.cfg.get("WF_TEST_CMD") or "(未配置)") + self.brief
+            if not resume:
+                prompt = f"{(KIT / 'discipline.md').read_text(encoding='utf-8')}\n\n{prompt}"
+        (self.dir / f"{role}-prompt.md").write_text(prompt, encoding="utf-8")
+        self.models[role] = spec
+        (self.dir / "run.json").write_text(json.dumps({"pid": os.getpid(), "models": self.models}) + "\n", encoding="utf-8")
+        rc, text = call(spec, prompt, log=self.dir / f"{role}.log", cwd=self.root, timeout=TIMEOUT,
+                        write=role == "worker", resume=resume)
+        (self.dir / f"{role}.md").write_text(text + "\n", encoding="utf-8")
         self.failed |= rc != 0
         return text
 
     def work(self, spec: str, resume: str = "") -> None:
         before = _protected_state(self.root)
-        self.sections.append(("worker 报告", self._agent("report", spec, write=True, timeout=TIMEOUT_WORKER, resume=resume)))
+        self.sections.append(("worker 报告", self._agent("worker", spec, resume)))
         after = _protected_state(self.root)
         if touched := sorted(p for p in before.keys() | after.keys() if before.get(p) != after.get(p)):
             self.sections.append(("越界:worker 改了负责人的文件", "\n".join(touched)))
+
+    def review(self, spec: str, resume: str = "") -> None:
+        self.sections.append(("独立审查", self._agent("review", spec, resume)))
+
+    def ask(self, spec: str, resume: str = "") -> None:
+        self.sections.append(("回复", self._agent("ask", spec, resume)))
 
     def test(self) -> None:
         cmd = self.cfg.get("WF_TEST_CMD")
@@ -115,11 +129,7 @@ class Run:
         result = f"`{cmd}` 通过" if rc == 0 else f"`{cmd}` 失败(退出码 {rc}),全文见 test.log\n" + "\n".join(out.splitlines()[-30:])
         self.sections.append(("测试", result))
 
-    def review(self, spec: str, resume: str = "") -> None:
-        self.sections.append(("独立审查", self._agent("review", spec, write=False, timeout=TIMEOUT_REVIEW, resume=resume)))
-
     def finish(self) -> int:
         for title, body in self.sections:
             print(f"\n## {title}\n\n{body}" if len(self.sections) > 1 else f"\n{body}")
-        (self.dir / ".done").touch()
         return 2 if self.failed else 0

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-import os
+import signal
 import subprocess
 import sys
 from importlib.metadata import version
@@ -58,27 +58,19 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--no-track", dest="track", action="store_false", help="整个 .workflow/ 与 AGENTS.md 都不进 git")
     p.add_argument("--backends", help="逗号分隔:cc,codex,cursor(默认沿用已装的后端,首次为 cc)")
 
-    p = sub.add_parser("ask", help="外呼一个模型,默认只读")
-    p.add_argument("model", help="worker|review,或「后端/模型」")
-    p.add_argument("prompts", nargs="+", type=Path, help="提示词文件,按顺序拼接")
-    p.add_argument("--out", type=Path, help="回复写入此文件(默认打印)")
-    p.add_argument("--log", type=Path, help="原始输出流日志(默认 --out 旁的 .log;都没给时放 scratchpad)")
-    p.add_argument("--timeout", type=int, default=1200, help="秒,0 为不限(默认 1200)")
-    p.add_argument("--write", action="store_true", help="允许改文件")
+    for cmd, role, about in (
+            ("run", "worker", "派 worker 施工,可选跑测试与独立审查"),
+            ("review", "review", "独立审查 brief 指定的对象(改动、现有代码、方案、结论、文档),没指定就审当前改动"),
+            ("ask", "review", "审查以外的提问,只读")):
+        p = sub.add_parser(cmd, help=about)
+        p.add_argument("brief", type=Path, help="说明文件;续接时写接下来要做什么,复审时写上轮每条意见怎么处理的")
+        p.add_argument("--model", help=f"「后端/模型」,默认取 workflow.env 的 {ROLES[role]}")
+        p.add_argument("--resume", metavar="RUN", help="接着上次运行(run 目录名)的会话")
+        if cmd == "run":
+            p.add_argument("--review", nargs="?", const="review", metavar="MODEL", help="施工后跑测试与独立审查")
 
-    p = sub.add_parser("run", help="派 worker 施工,可选跑测试与独立审查")
-    p.add_argument("brief", type=Path, help="派单文件;续接时写还要做什么")
-    p.add_argument("--model", help="默认 worker")
-    p.add_argument("--resume", metavar="RUN", help="接着上次运行(run 目录)的 worker 会话")
-    p.add_argument("--review", nargs="?", const="review", metavar="MODEL", help="施工后跑测试与独立审查")
-
-    p = sub.add_parser("review", help="对改动做独立审查(不跑测试);默认审工作树的全部改动,只审一部分写在 brief 里")
-    p.add_argument("brief", type=Path, help="写明改动意图的文件;续接时写上轮每条意见怎么处理的")
-    p.add_argument("--model", help="默认 review")
-    p.add_argument("--resume", metavar="RUN", help="复审:接着上次运行(run 目录)的审查会话,只核对上轮问题")
-
-    p = sub.add_parser("log", help="查一次 run / review 进行到哪:最近一次动静和最近 10 个动作")
-    p.add_argument("run", help="run 目录名,run / review 一开始就输出")
+    p = sub.add_parser("log", help="查一次运行进行到哪:状态、最近一次动静和最近 10 个动作")
+    p.add_argument("run", help="run 目录名,一开始就输出")
 
     p = sub.add_parser("hook", help="供 agent 的 hook 调用:向会话注入上下文")
     p.add_argument("event", choices=["session-start", "prompt"])
@@ -103,37 +95,26 @@ def main(argv: list[str] | None = None) -> int:
         print(progress(root, a.run))
         return 0
 
-    cfg = _config(root)
-    if a.cmd == "ask":
-        from wf.agent import call
-        prompt = "\n\n".join(f.read_text(encoding="utf-8") for f in a.prompts)
-        log = a.log or (a.out.with_suffix(".log") if a.out else root / f".workflow/scratchpad/ask-{os.getpid()}.log")
-        rc, text = call(_model(a.model, cfg), prompt, log=log, cwd=root, timeout=a.timeout, write=a.write)
-        if a.out:
-            a.out.parent.mkdir(parents=True, exist_ok=True)
-            a.out.write_text(text + "\n", encoding="utf-8")
-        else:
-            print(text)
-        if rc != 0:
-            print(f"外呼失败(退出码 {rc}),日志 {log}", file=sys.stderr)
-        return rc
-
     from wf.dispatch import Run, load_session
+    cfg = _config(root)
     if not a.brief.is_file():
-        sys.exit(f"✗ brief 文件不存在: {str(a.brief)[:80]}(参数是文件路径,不是正文)")
-    reviewing = a.cmd == "review"
+        sys.exit(f"✗ 说明文件不存在: {str(a.brief)[:80]}(参数是文件路径,不是正文)")
+    role = "worker" if a.cmd == "run" else a.cmd
     if a.resume:
         if a.model:
             sys.exit("✗ --resume 沿用上次的模型,不能再指定 --model")
-        model, session = load_session(root, a.resume, "review" if reviewing else "report")
+        model, session = load_session(root, a.resume, role)
     else:
-        model, session = _model(a.model or ("review" if reviewing else "worker"), cfg), ""
+        model, session = _model(a.model or ("worker" if role == "worker" else "review"), cfg), ""
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # 被终止时走正常退出,外呼进程得到清理
     run = Run(root, a.brief, cfg)
-    if a.cmd == "run":
+    if role == "worker":
         run.work(model, session)
         if a.review:
             run.test()
             run.review(_model(a.review, cfg))
-    else:
+    elif role == "review":
         run.review(model, session)
+    else:
+        run.ask(model, session)
     return run.finish()

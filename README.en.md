@@ -14,26 +14,25 @@ This repository is the **single source** of the workflow. It installs as a comma
 - **No model grades its own work.** Reviews go by default to a different model family from the one that did the work: for example, Grok writes and GPT reviews.
 - **Context on demand.** The root instructions in `AGENTS.md` are a router that says what to read when; agents don't preload the whole doc set. The discipline file, the session UUID, and where the working notes are are injected by hooks at session start and after compaction, so nothing depends on the agent remembering to read them.
 - **Design stays coherent.** ADRs are one per topic and record the current design as a slow-changing layer that can still be revised. When the project grows complex, `/holistic` reviews the whole design and merges or removes what's redundant.
-- **Changes and claims both pass another model.** Before asking you to approve a commit that changes behavior, the owner runs `wf review` once and hands you the settled findings together with the commit request. Experimental claims, important plans, and documents for others go through `/challenge`.
+- **Another model checks it before you do.** Changes to behavior, experimental claims, important plans, and documents about to be finalized all go through one independent `wf review` before they reach you. The owner settles each finding and sends it along with the result, so you don't have to remember to ask for a review.
 - **Lessons have a home.** What a session learns is sorted by kind: practices for recurring tasks go into project skills, this project's collaboration requirements into `AGENTS.md`, your cross-project personal preferences into each agent's user-level preferences file, project facts into project docs. Project knowledge lives in the repo, where every agent can read it.
 
 ## Core concepts
 
-### Six roles (skills you run as slash commands in the main agent)
+### Five roles (skills you run as slash commands in the main agent)
 
 | Command | Role | What it does |
 |---|---|---|
 | `/grill` | Settle it with you | For anything you have to decide (system design, trade-offs, document structure): records your intent and your own words, checks every fact it can itself, then each round lists the open questions, numbered, each with a recommended answer, so "agree" accepts it. When nothing is open, the result goes into an ADR, TODO, or a brief. No code. |
-| `/planner` | Owner | Owns the outcome of the task. Reads the current state and weighs uncertainty, risk, and whether delegating pays off. Then either does the work itself or writes a short brief and dispatches it. Finally it verifies the result and decides whether the task is done. Keeps working notes as it goes, and runs `wf review` before asking you to commit. |
+| `/planner` | Owner | Owns the outcome of the task. Reads the current state and weighs uncertainty, risk, and whether delegating pays off. Then either does the work itself or writes a short brief and dispatches it. Finally it verifies the result and decides whether the task is done. Keeps working notes as it goes, and runs `wf review` before handing you a change or a conclusion. |
 | `/finishing` | Wrap-up | The agent that did the work writes a session archive (the user's own words, decisions and reasons, verified vs. unverified conclusions, open items), sorts what was learned to where it belongs (skill candidates: none by default, at most two; feedback on the workflow itself is recorded separately), rewrites the relevant TODO items in the standard format, and replies with a handoff and an opening prompt for the next session. |
 | `/cleaning` | Cleanup | Run on demand (every few sessions, or when docs look stale). Screens skill candidates from recent archives and collects workflow feedback; reviews project skills, collaboration conventions, and agent-private memory; reads and tidies TODO item by item; sweeps everything inside the project's writable scope; prunes old scratch and old archives. Mechanical fixes are applied directly; judgment calls go into one confirmation list you tick off. |
 | `/holistic` | Overall review | Run on a strong model when the project grows complex or a major phase ends. Reads architecture, every ADR, and the key code; finds cross-ADR conflicts, overlap, seam bugs, and needless complexity; proposes an overall plan to merge, delete, and simplify, then executes what you confirm. |
-| `/challenge` | Outside review | A strong model from another family looks only for problems in one piece of work: experimental and numerical claims (it seeks counter-evidence and reproduces it, at most two rounds), plans and design drafts (checked against your intent), and documents about to be finalized (cold read). Each point is settled. Ordinary code changes use the pre-commit `wf review` instead. |
 
 Two more roles are called by `wf`. You don't talk to them directly:
 
 - **worker**: a model in an external CLI (`cursor-agent`, `codex`, or `claude`). It edits code in the current working tree according to the brief, never commits, and its final reply is its report.
-- **reviewer**: a read-only external model. It reads the changes and the brief, judges whether they are safe to commit, and lists problems.
+- **reviewer**: a read-only external model. It reviews whatever the brief names (changes, existing code, a plan, conclusions, or a document), judges whether it can be relied on for the purpose the brief states, and lists problems.
 
 ### Where each kind of document lives
 
@@ -58,7 +57,7 @@ Two more roles are called by `wf`. You don't talk to them directly:
 | Linux, macOS, or WSL; git | Runtime environment |
 | [uv](https://docs.astral.sh/uv/) (or pipx), Python 3.10+ | Installing `wf`; `wf` uses only the standard library |
 | At least one main agent: Claude Code / Codex / Cursor | Running the `/grill`, `/planner`, … skills |
-| Dispatch CLIs: any of `cursor-agent`, `codex`, `claude`, logged in | Calling workers, reviewers, and outside reviews |
+| Dispatch CLIs: any of `cursor-agent`, `codex`, `claude`, logged in | Calling workers and reviewers |
 
 > If you don't dispatch work or run reviews, you can skip the dispatch CLIs.
 
@@ -96,7 +95,7 @@ WF_TEST_CMD="uv run pytest"                      # how wf run --review runs test
 
 # Dispatch models, written as "backend/model". Backend is cursor | codex | claude; cursor if omitted.
 WF_WORKER_MODEL="cursor/grok-4.7-high"           # implementation
-WF_REVIEW_MODEL="codex/gpt-6.2-sol"              # reviews, outside reviews, claim challenges: a different family from the worker
+WF_REVIEW_MODEL="codex/gpt-6.2-sol"              # independent reviews: a different family from the worker
 ```
 
 `cursor/`, `codex/`, and `claude/` name **which CLI makes the call**, not which company the model comes from. The reviewer must be from a different model family than the worker. In `wf` commands, `worker` and `review` refer to these two settings.
@@ -125,20 +124,19 @@ In the next session, paste the "opening prompt for the next session" from the ha
 
 ```text
 grill      record intent → check facts → numbered questions with recommendations, round by round → nothing open
-           → write or merge ADR (cold read before freezing) / TODO / hand to planner
+           → write or merge ADR (independent review before freezing) / TODO / hand to planner
 planner    read goal and current state → triage → do it yourself OR write a brief and dispatch (keeping working notes)
            → read results, verify the key call paths → rule → rework if needed
-           → wf review before commit → settled findings sent with the commit request
+           → wf review before handing over a change or conclusion → settled findings sent with the result
 worker     implement within the brief's goal and boundaries; report results, deviations, contradictions
-reviewer   read-only review of the actual changes; list of problems
+reviewer   read-only review of whatever the brief names; list of problems
 finishing  write archive → sort what was learned → rewrite TODO items → hand off
 cleaning   (on demand) screen skill candidates, collect workflow feedback → knowledge layer and TODO → repo-wide sweep
            → prune scratch and archives → fix mechanical items, list judgment calls
 holistic   (on demand) read the whole design → find cross-ADR problems → overall plan → execute after user confirms
-challenge  (on demand) claim challenge / plan review / cold read → settle each → design points to user
 ```
 
-Not every task needs the full cycle. The planner makes small local fixes itself. `/grill` is only for things you need to decide. Implementation reviews are added only when the risk justifies them; the pre-commit review covers only changes to behavior: one round, plus one follow-up if a blocking problem was fixed. If the same problem survives two rounds of fixes, the agent stops and explains instead of trying a third.
+Not every task needs the full cycle. The planner makes small local fixes itself. `/grill` is only for things you need to decide. Independent review is one round, plus one follow-up if a problem that had to be solved was fixed; pure wording and formatting changes are not reviewed. If the same problem survives two rounds of fixes, the agent stops and explains instead of trying a third.
 
 ### Dispatching: write a brief
 
@@ -160,33 +158,30 @@ Deliverables and evidence: unit tests for expiry and fall-through; a log excerpt
 wf run <brief>                      # the worker implements; results go back to the planner
 wf run <brief> --review             # implement + tests + independent review
 wf run --resume <run-dir> <note>    # continue that run's worker session: rework, or finish after a timeout
-wf review <brief> [--model MODEL]   # independent review (no tests); by default all changes in the working tree against HEAD
-                                    # to review only part of it, or committed code, state the scope in the brief
+wf review <brief>                   # independent review of whatever the brief names: changes, existing code, a plan, experimental claims, a document
+                                    # nothing named: all changes in the working tree against HEAD; runs no tests
 wf review --resume <run-dir> <note> # follow-up review: the same reviewer only checks last round's problems
-wf ask <model> <prompt-files...> [--out FILE] [--write]
-                                    # the call primitive, read-only by default: outside reviews, plan reviews, cold reads, and claim challenges use it
-wf log <run-dir-name>               # when a run seems stuck: time since its last activity and its last 10 actions
+wf ask <prompt-file>                # any question that isn't a review, read-only; --resume asks a follow-up
+wf log <run-dir-name>               # when a run seems stuck: running or stopped, its latest activity, and its last 10 actions
 wf init [--track|--no-track] [--backends cc,codex,cursor]
 wf hook session-start|prompt        # called by the agents' hooks; you don't run it by hand
 ```
 
-`run` / `review` print only the run directory name and each call's full reply. A failed or timed-out call adds the reason and its last few actions; files of the owner that the worker changed are listed.
+`run` / `review` / `ask` print only the run directory name and each call's full reply. A failed or timed-out call adds the reason and its last few actions; files of the owner that the worker changed are listed.
 
-Model arguments are `worker` / `review` or `backend/model`. Worker and reviewer prompts start with the discipline file. The reviewer reports a problem only if all three hold: this change introduced it (or the change doesn't really solve the problem), it can happen in the usage scenario the brief describes, and the wrong result can be named. Needless mechanisms, simpler fixes, and pre-existing issues go at the end, one line each. That is why a commit-review brief states the usage scenario.
+All three take `--model backend/model` to switch models for one call; a single call runs for at most an hour. Worker and reviewer prompts start with the discipline file. The reviewer judges whether the thing under review can be relied on for the purpose the brief states, and reports a problem only if all three hold: it belongs to the thing under review, normal use will run into it, and the wrong result can be named. Rare edge cases don't count unless the damage could not be undone; needless mechanisms and simpler approaches go at the end, one line each. That is why the brief states the purpose and the usage scenario.
 
 `--resume` continues the backend's own session, so there is no background to repeat. The model and session ID come from that run directory, so a run you stopped can be continued too.
 
-Each `run` / `review` keeps its outputs in `.workflow/scratchpad/runs/<timestamp>-<random-suffix>/`:
+Each `run` / `review` / `ask` keeps its outputs in `.workflow/scratchpad/runs/<timestamp>-<random-suffix>/`:
 
 | File | Contents |
 |---|---|
-| `brief.md` | Snapshot of this round's input |
-| `report.md` | The worker's report (its own account; the planner verifies it) |
-| `review.md` | The review sheet |
+| `worker.md` | The worker's report (its own account; the planner verifies it) |
+| `review.md`, `ask.md` | The review sheet; the reply to a question |
 | `test.log` | Test output (with `run --review`) |
-| `models.json` | Model of each call, used by `--resume` |
-| `*-prompt.md`, `*.log` | The prompts actually sent and the raw output streams (you can `tail -f` them) |
-| `.done` | Outputs are final and can be cleaned up by age |
+| `run.json` | The `wf` process ID and the model of each call, used by `--resume` and `wf log` |
+| `*-prompt.md`, `*.log` | The prompts actually sent (including the brief) and the raw output streams (you can `tail -f` them) |
 
 Exit codes: 0 means every call finished normally (not that the work passed); 2 means a call failed. The planner makes the final call: green tests only prove that the assertions that ran hold.
 
@@ -210,7 +205,7 @@ your-project/
 ├── .workflow/
 │   ├── kit/                     # copy of the kit (overwritten on every wf init)
 │   │   ├── discipline.md  adr.md
-│   │   ├── skills/{grill,planner,finishing,cleaning,holistic,challenge}/
+│   │   ├── skills/{grill,planner,finishing,cleaning,holistic}/
 │   │   └── workflow.env.example
 │   ├── decisions/                   # ADRs, created when the first one is written per adr.md
 │   ├── architecture.md  TODO.md     # you create these
@@ -256,12 +251,12 @@ ai-workflow/
 ├── wf/               # the command-line tool (standard library only)
 │   ├── cli.py        # command entry and config loading
 │   ├── agent.py      # call primitive: three backends, timeout kills the process tree, extracts the final reply
-│   ├── dispatch.py   # run / review: implement, overreach check, tests, review
+│   ├── dispatch.py   # run / review / ask / log: implementation, overreach check, tests, review, questions, progress
 │   ├── install.py    # init: project the kit, skill links, hook entries, ignore rules
 │   ├── hook.py       # hook: inject context at session start and on each prompt
 │   ├── kit/          # the workflow itself; wf init copies it into the project's .workflow/kit/
 │   │   ├── discipline.md  adr.md
-│   │   ├── skills/   # grill / planner / finishing / cleaning / holistic / challenge (with brief template, worker and reviewer preambles and resume notes, challenger, red-team, and cold-read prompts)
+│   │   ├── skills/   # grill / planner / finishing / cleaning / holistic (with brief template, worker and reviewer preambles and resume notes)
 │   │   └── workflow.env.example
 │   └── seed/         # placed in the project on first install: AGENTS.md
 ├── tests/            # end-to-end tests with fake CLIs in place of models

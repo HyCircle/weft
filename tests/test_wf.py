@@ -118,12 +118,12 @@ def test_run_with_review_reports_overreach_and_tests(fake, repo, monkeypatch, ca
     assert "失败(退出码 3)" in out
     assert "## worker 报告\n\n报告正文\n" in out and "## 独立审查\n\n报告正文\n" in out
     run_dir = next((repo / ".workflow/scratchpad/runs").iterdir())
-    for name in ("brief.md", "report.md", "review.md", "test.log", ".done", "report.log"):
+    for name in ("worker.md", "review.md", "test.log", "run.json", "worker.log"):
         assert (run_dir / name).exists(), name
     prompt = (run_dir / "review-prompt.md").read_text()
     assert "少即是多" in prompt and prompt.endswith("目标：改 app.py\n")
     assert "`git diff HEAD`" in prompt and "__" not in prompt
-    assert "exit 3" in (run_dir / "report-prompt.md").read_text()
+    assert "exit 3" in (run_dir / "worker-prompt.md").read_text()
 
 
 def test_run_failure_exit_code_and_review_only(fake, repo, monkeypatch, capsys):
@@ -151,13 +151,17 @@ def test_config_keeps_inner_quotes(repo):
                    "WF_REVIEW_MODEL": "claude/r", "WF_REMINDER": "搜 #123 前先说结论", "WF_EMPTY": ""}
 
 
-def test_ask_role_alias_and_out(fake, repo, monkeypatch):
+def test_ask_is_read_only_and_resumes(fake, repo, monkeypatch, capsys):
     _setup_workflow(repo, "true")
     (repo / "p.md").write_text("问题")
     monkeypatch.setenv("FAKE_TEXT", "回答")
-    assert main(["ask", "review", "p.md", "--out", "o/r.md"]) == 0
-    assert (repo / "o/r.md").read_text() == "回答\n"
-    assert fake()["argv"][0].endswith("claude")
+    assert main(["ask", "p.md"]) == 0
+    first, out = _output(capsys)
+    assert out.splitlines()[1:] == ["", "回答"]
+    assert fake()["argv"][0].endswith("claude") and fake()["stdin"] == "只读：不改动仓库里的文件。\n\n问题" and "--disallowedTools" in fake()["argv"]
+    (repo / "p.md").write_text("追问")
+    assert main(["ask", "p.md", "--resume", first.name]) == 0
+    assert "s-new" in fake()["argv"] and fake()["stdin"].endswith("追问")
 
 
 def test_init_projects_kit_entries_and_exclude(repo, capsys):
@@ -340,7 +344,7 @@ def test_resume_continues_recorded_session(fake, repo, monkeypatch, capsys, back
 def test_resume_worker_after_timeout_or_stop(fake, repo, monkeypatch, capsys):
     import wf.dispatch
     brief = _setup_workflow(repo, "true")
-    monkeypatch.setattr(wf.dispatch, "TIMEOUT_WORKER", 1)
+    monkeypatch.setattr(wf.dispatch, "TIMEOUT", 1)
     monkeypatch.setenv("FAKE_MODE", "sleep")
     monkeypatch.setenv("FAKE_CHILD_PIDFILE", str(repo.parent / "pid"))
     assert main(["run", str(brief), "--model", "claude/w"]) == 2
@@ -349,18 +353,32 @@ def test_resume_worker_after_timeout_or_stop(fake, repo, monkeypatch, capsys):
     monkeypatch.delenv("FAKE_MODE")
     assert main(["run", str(brief), "--resume", str(first)]) == 0
     assert "s-new" in fake()["argv"] and "接下来要做的" in fake()["stdin"]
-    # 中途被停掉:没有结束标记和报告,仍能续接
-    for name in (".done", "report.md"):
-        (first / name).unlink()
+    (first / "worker.md").unlink()  # 中途被停掉,没有写出回复,仍能续接
     assert main(["run", str(brief), "--resume", str(first)]) == 0
+
+
+def test_terminating_wf_stops_the_agent(fake, repo, monkeypatch):
+    brief = _setup_workflow(repo, "true")
+    pidfile = repo.parent / "pid"
+    monkeypatch.setenv("FAKE_MODE", "sleep")
+    monkeypatch.setenv("FAKE_CHILD_PIDFILE", str(pidfile))
+    p = subprocess.Popen([sys.executable, "-m", "wf", "run", str(brief)],
+                         env={**os.environ, "PYTHONPATH": str(Path(__file__).parents[1])}, stdout=subprocess.DEVNULL)
+    while not (pidfile.exists() and pidfile.read_text()):
+        time.sleep(0.05)
+    p.terminate()
+    p.wait(timeout=10)
+    time.sleep(0.2)
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pidfile.read_text()), 0)
 
 
 def test_resume_refuses_unusable_input(fake, repo, capsys):
     brief = _setup_workflow(repo, "true")
     assert main(["review", str(brief)]) == 0
     run_dir, _ = _output(capsys)
-    for argv, message in ((["review", str(brief), "--resume", "no-such"], "没有可续接的审查会话"),
-                          (["run", str(brief), "--resume", str(run_dir)], "没有可续接的施工会话"),
+    for argv, message in ((["review", str(brief), "--resume", "no-such"], "找不到这次运行"),
+                          (["run", str(brief), "--resume", str(run_dir)], "没有可续接的 worker 会话"),
                           (["review", str(brief), "--resume", str(run_dir), "--model", "codex/x"], "不能再指定")):
         with pytest.raises(SystemExit, match=message):
             main(argv)
@@ -379,16 +397,24 @@ def test_review_in_repo_without_commits(fake, tmp_path, monkeypatch, capsys):
     assert (run_dir / "review.md").is_file()
 
 
-def test_log_shows_recent_activity(fake, repo, capsys):
+def test_log_tells_running_finished_and_stopped(fake, repo, capsys):
     brief = _setup_workflow(repo, "true")
     main(["review", str(brief)])
     run_dir, _ = _output(capsys)
-    assert main(["log", run_dir.name]) == 0
-    assert capsys.readouterr().out.startswith("已结束\n- Bash 看 app.py 再说")
-    (run_dir / ".done").unlink()  # 还在运行,10 分钟没有动静
+
+    def log() -> str:
+        assert main(["log", run_dir.name]) == 0
+        return capsys.readouterr().out
+
     old = time.time() - 600
     os.utime(run_dir / "review.log", (old, old))
-    main(["log", run_dir.name])
-    assert "最近一次动静在 10 分钟前" in capsys.readouterr().out
-    with pytest.raises(SystemExit, match="没有外呼日志"):
+    assert "review 运行中" in (out := log()) and "最近一次动静在 10 分钟前" in out  # 记的是本测试进程,还活着
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    info = json.loads((run_dir / "run.json").read_text())
+    (run_dir / "run.json").write_text(json.dumps({**info, "pid": gone.pid}))
+    assert log().startswith("review 已结束\n- Bash 看 app.py 再说")
+    (run_dir / "review.md").unlink()
+    assert log().startswith("review 中途被停掉")
+    with pytest.raises(SystemExit, match="找不到这次运行"):
         main(["log", "no-such"])

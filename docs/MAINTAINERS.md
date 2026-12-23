@@ -37,7 +37,7 @@
 1. 改 `wf/` 代码 → 提交前跑 `uv run --group dev pytest tests -q`,绿了再提交。测试用假 CLI(`tests/fake_cli.py`)替代三个模型 CLI,其余走真实代码路径。solo 私有仓,不上 CI。
 2. 改外呼、越界检查或仓根定位前,先读 `docs/failure-modes.md` 对应条目。
 3. 新代码别写疤痕注释(纪律⑥):历史教训进 `docs/failure-modes.md`,代码里只留正面契约。
-4. 改了外呼参数时,用真实 CLI 跑一次最小 `wf ask`,确认最终回复能提取;动到会话的,各后端再跑一次 `wf review` 和 `--resume`。
+4. 改了外呼参数时,各后端用真实 CLI 跑一次最小 `wf ask`,确认最终回复能提取;动到会话的,再跑一次 `--resume`。
 
 ## 本机更新与投影
 - 本机装当前工作树:`uv tool install --reinstall .`;从远端装:`uv tool install git+<仓地址>`。

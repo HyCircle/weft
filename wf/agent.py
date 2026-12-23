@@ -127,12 +127,14 @@ def call(spec: str, prompt: str, *, log: Path, cwd: Path, timeout: int = 0, writ
             proc.wait(timeout=timeout or None)
         except subprocess.TimeoutExpired:
             timed_out = True
-            os.killpg(proc.pid, signal.SIGTERM)
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                os.killpg(proc.pid, signal.SIGKILL)
-                proc.wait()
+        finally:  # 超时或 wf 自己被终止时,连同它派生的进程一起结束
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
 
     events = read_events(log)
     rc, text = (TIMEOUT_RC, f"<<<AGENT-TIMEOUT: {timeout} 秒>>>") if timed_out else _parse(backend, events, last_msg)
