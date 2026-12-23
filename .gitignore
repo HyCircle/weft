@@ -4,6 +4,3 @@ __pycache__/
 .venv/
 .pytest_cache/
 dist/
-
-# 工作流临时产物
-/scratchpad/
