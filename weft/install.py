@@ -103,8 +103,14 @@ def _hooks(root: Path, rel: str, exe: str, codex: bool) -> None:
     print(f"✓ hook → {rel}")
 
 
+def _exclude_file(root: Path) -> Path:
+    """位置由 git 给出:git worktree 建的工作树里 .git 是文件,忽略规则在主仓、各工作树共用。"""
+    p = subprocess.run(["git", "rev-parse", "--git-path", "info/exclude"], cwd=root, capture_output=True, encoding="utf-8", check=True)
+    return root / p.stdout.strip()
+
+
 def _exclude(root: Path, track: bool, backends: list[str], paths: list[str]) -> None:
-    path = root / ".git/info/exclude"
+    path = _exclude_file(root)
     path.parent.mkdir(exist_ok=True)
     kept, inside = [], False
     for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
@@ -121,7 +127,7 @@ def _exclude(root: Path, track: bool, backends: list[str], paths: list[str]) -> 
 
 
 def _block(root: Path) -> list[str]:
-    path = root / ".git/info/exclude"
+    path = _exclude_file(root)
     text = path.read_text(encoding="utf-8") if path.exists() else ""
     return text.partition("ai-workflow BEGIN")[2].partition("ai-workflow END")[0].splitlines()[1:]
 

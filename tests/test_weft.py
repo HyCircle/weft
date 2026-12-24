@@ -349,6 +349,15 @@ def test_init_skips_tracked_hook_config_and_remembers_backends(repo, capsys):
     assert not (repo / ".claude/settings.local.json").exists()
 
 
+def test_init_in_a_linked_worktree(repo, tmp_path):
+    tree = tmp_path / "tree"
+    subprocess.run(["git", "worktree", "add", "-q", str(tree)], cwd=repo, check=True)
+    assert main(["init", str(tree), "--no-track", "--backends", "cc,codex"]) == 0
+    assert main(["init", str(tree)]) == 0  # 裸跑沿用已装的模式与后端
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=tree, capture_output=True, encoding="utf-8").stdout
+    assert status == "" and (tree / ".agents/skills/planner/SKILL.md").is_file()
+
+
 def test_backends_inferred_from_legacy_block(repo):
     from weft.install import installed_backends, installed_track
     (repo / ".git/info/exclude").write_text(
