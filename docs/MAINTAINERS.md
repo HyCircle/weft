@@ -6,7 +6,7 @@
 
 ## 冷启动读什么
 `weft/kit/discipline.md`(六条纪律)→ `weft/seed/AGENTS.md`(文档路由)→ `README.md`(用法)→ `docs/design.md`(设计权威)→
-`docs/failure-modes.md`(改 `weft/` 代码前必扫)→ 相关 `docs/history/`(历史归档,非现行规范)。
+`docs/failure-modes.md`(改 `weft/` 代码前必扫)。
 
 ## 文档职责(一类信息一个家)
 - `weft/kit/discipline.md` —— 六条纪律 + 脊椎。投影进 `.workflow/kit/`,会话开始时由 hook 注入。
@@ -15,13 +15,12 @@
 - `docs/design.md` —— 设计权威 / 蓝图(给人 / 维护者读)。**不投影进消费项目,agent 不引用**。
 - `README.md` / `README.en.md` —— 给使用者看的:是什么、怎么装、怎么用,中英两份同步;仓库结构与维护流程不写在那里。
 - `docs/failure-modes.md` —— 已知失效模式;改 `weft/` 代码前必扫。**维护者面向,不投影**。
-- `docs/history/` —— 已实施提案的证据与推理归档;**勿当现行规范**。
 - `docs/MAINTAINERS.md`(本文)—— 维护流程。
 
 ## 书写纪律(路径)
 - **消费仓运行时文档**(skills、seed/AGENTS):正文用 **AGENTS 文档路由** 里的简写;命令示例写 `weft` 命令与全路径。
 - **`weft/kit/` 投影纪律**:只引用安装后消费仓**真实存在**的路径(`.workflow/*`、`AGENTS.md` 等),不引用 `docs/`、`README.md` 等仅本仓有的文件。
-- **活跃文档不写具体消费仓名**;迁移故事只留 `docs/history/`。
+- **文档不写具体消费仓名**。
 
 ## 写提示词(kit、seed 里给模型读的文字)
 - **改法是替换,不是追加。** 发现模型做错时,先找是哪句话导致的,改掉或删掉它;多个问题出自同一处就只改那一处。只有没有任何一句话管到这件事时才加新句子。
@@ -34,7 +33,7 @@
 - 改完整篇重读一遍,找重复、矛盾和可删的句子;提交说明里写明删掉或合并了哪些要求。
 
 ## 改机制的门禁
-1. 改 `weft/` 代码 → 提交前跑 `uv run --group dev pytest tests -q`,绿了再提交。测试用假 CLI(`tests/fake_cli.py`)替代各模型 CLI,其余走真实代码路径。动到进程、路径、编码或 hook 命令时,在 Windows 上也跑一遍。一个人维护,不上 CI。
+1. 改 `weft/` 代码 → 提交前跑 `uv run --group dev pytest tests -q`,绿了再提交。测试用假 CLI(`tests/fake_cli.py`)替代各模型 CLI,其余走真实代码路径。动到进程、路径、编码或 hook 命令时,在 Windows 上也跑一遍:把受版本管理的文件拷到 `%TEMP%` 下的新目录,运行 `cmd.exe /c "uv run --group dev --with pytest-xdist pytest tests -n 6"`,约 80 秒;并行开太多,限时的测试会误报失败。一个人维护,不上 CI。
 2. 改外呼、越界检查或仓根定位前,先读 `docs/failure-modes.md` 对应条目。
 3. 新代码别写疤痕注释(纪律⑥):历史教训进 `docs/failure-modes.md`,代码里只留正面契约。
 4. 改了外呼参数时,各后端用真实 CLI 跑一次最小 `weft ask`,确认最终回复能提取;动到会话的,再跑一次 `--resume`。
@@ -42,6 +41,7 @@
 ## 本机更新与投影
 - 本机装当前工作树:`uv tool install --reinstall .`;从远端装:`uv tool install git+<仓地址>`。
 - 消费项目里重跑 `weft init` 推新版本:覆盖 `.workflow/kit/`、更新技能链接与 hook 条目,设计资产与本机配置不动。Codex 的 hook 内容变了要在 `/hooks` 里重新信任。**不 symlink 单源**(避免所有消费仓被动跟版本)。
+- `weft init` 不改项目的 `AGENTS.md`;`weft/seed/AGENTS.md` 的路由表变了,要逐个项目手工对齐。
 - track / no-track:同一 `.workflow/` 布局,只差 `.git/info/exclude` 粒度(见 README)。
 
 ## 版本化
