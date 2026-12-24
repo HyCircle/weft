@@ -7,7 +7,6 @@
 - [ ] **试用 v0.7 后回看**：审查频率是否合适(过频，或换成按判断送审后漏审)，finishing 与 cleaning 的新写法是否好用。WSL 六个项目和 Mac 上的 findata、mfb 都已升级，各项目首次 cleaning 会一次处理积压。
 
 ## 等别人
-- [ ] **用户把 doc-review 仓库改成公开**：历史已换成 HyCircle 身份并推到重建的仓库，现在还是私有。公开后改两份 README「可选工具」那句，并把 `weft/tools.py` 的地址换成 https。
 - [ ] **用户把审查发现带到 MLM 和 QuantLab**：两个项目的数值问题和复现方法见归档 01 末节。
 
 ## 已知问题

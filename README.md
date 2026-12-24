@@ -103,7 +103,7 @@ weft init                         # 安装或升级到当前项目
 
 ## 可选工具
 
-`weft add` 列出可选工具，`weft add doc-review` 安装 doc-review，在网页上审文档、逐条评论。它的仓库目前没有公开，有权限才装得上。
+`weft add` 列出可选工具，`weft add doc-review` 安装 [doc-review](https://github.com/HyCircle/doc-review)，在网页上审文档、逐条评论。
 
 ## Windows
 

@@ -103,7 +103,7 @@ To keep all of this out of version control, use `weft init --no-track`. The igno
 
 ## Optional tools
 
-`weft add` lists the optional tools. `weft add doc-review` installs doc-review, for reviewing documents on a web page with comments. Its repository is not public at the moment, so you need access to install it.
+`weft add` lists the optional tools. `weft add doc-review` installs [doc-review](https://github.com/HyCircle/doc-review), for reviewing documents on a web page with comments.
 
 ## Windows
 

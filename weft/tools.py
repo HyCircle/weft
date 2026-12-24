@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 TOOLS = {
-    "doc-review": ("在本地网页上审阅文档:评论、修订标记、逐条接受", "git+ssh://git@github.com/HyCircle/doc-review.git"),
+    "doc-review": ("在本地网页上审阅文档:评论、修订标记、逐条接受", "git+https://github.com/HyCircle/doc-review"),
 }
 
 
