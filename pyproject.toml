@@ -2,6 +2,7 @@
 name = "weft"
 version = "0.7.0"
 description = "半自动多 agent 开发工作流:技能、纪律与 weft 命令"
+license = "MIT"
 requires-python = ">=3.10"
 dependencies = ["psutil"]
 
