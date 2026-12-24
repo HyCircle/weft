@@ -50,7 +50,7 @@ In Claude Code, call a skill as a slash command, such as `/planner`. In Codex, w
 | `/grill` | Something has to be decided: an approach, a trade-off, a design. It checks the facts first, then lists numbered questions, each with a recommendation, so you can just answer "agree". Writes no code |
 | `/planner` | Something has to be done. It does the work or hands it off, verifies it, has it reviewed when that is called for, and comes back to you with the result |
 | `/finishing` | The session is ending. Writes the archive, updates the TODO, and gives you an opening prompt for next time |
-| `/cleaning` | About 10 archives have piled up, or the docs are out of date. Tidies docs and skills and removes bulky temporary files |
+| `/cleaning` | About 10 archives have piled up, or the docs are out of date. Tidies docs and skills and deletes session directories and run records that are no longer needed |
 | `/holistic` | The project has grown complex. A strong model reads the whole design and the key code to find what can be merged or deleted |
 
 A typical round:
