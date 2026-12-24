@@ -13,7 +13,7 @@
 - `weft/kit/adr.md` —— ADR 判断标准与写法的唯一一处;grill、planner、holistic 引用它。
 - `weft/seed/AGENTS.md` —— 消费仓根指令模板;**文档路由 + 路径简写真源**。`weft init` 首次放到仓根。
 - `docs/design.md` —— 设计权威 / 蓝图(给人 / 维护者读)。**不投影进消费项目,agent 不引用**。
-- `README.md` / `README.en.md` —— 本仓结构与用法总览,中英两份同步。
+- `README.md` / `README.en.md` —— 给使用者看的:是什么、怎么装、怎么用,中英两份同步;仓库结构与维护流程不写在那里。
 - `docs/failure-modes.md` —— 已知失效模式;改 `weft/` 代码前必扫。**维护者面向,不投影**。
 - `docs/history/` —— 已实施提案的证据与推理归档;**勿当现行规范**。
 - `docs/MAINTAINERS.md`(本文)—— 维护流程。

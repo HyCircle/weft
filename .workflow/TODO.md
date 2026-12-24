@@ -11,4 +11,5 @@
 - [ ] **用户把审查发现带到 MLM 和 QuantLab**：两个项目的数值问题和复现方法见归档 01 末节。
 
 ## 已知问题
+- `weft init` 在 `git worktree` 建的工作树里会报错退出：`.git` 在那里是文件，`weft/install.py` 却直接写 `.git/info/exclude`；改用 `git rev-parse --git-path`。
 - Codex 在本仓首次使用前，要在 `/hooks` 里信任两条 hook。
