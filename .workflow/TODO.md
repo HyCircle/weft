@@ -1,6 +1,8 @@
 # TODO
 
 ## 下一步
+- [ ] **用 `/holistic` 把 `docs/` 三份文件并入 workflow 文档系统**(新会话，先出方案)：`design.md` → architecture 加几份 ADR，`MAINTAINERS.md` → 协作约定加一个项目技能，`failure-modes.md` 逐条取舍。
+  原因：越界检查不保护 `docs/design.md`，grill、planner、holistic 都按 ADR 和 architecture 写。重在取舍，不原样搬；README 和 AGENTS 的引用一起改。
 - [ ] **试用 doc-review**：agent 会不会主动用它请用户审文档，常漏就在 kit 里加一句不点名工具的话；要不要快捷键也等试用后定。归档 02。
 - [ ] **试用 pi 和 agy 后端**(`pi/deepseek/deepseek-flash`、`agy/gemini-helium-high`)：施工和审查各积累几次真实任务，再定要不要换默认档；agy 试审漏过问题，先不单独当审查员。归档 03。
 - [ ] **可选 `weft run --worktree`**：默认关，等真有两个 worker 要同时改同一个仓时再做。做法见归档 01。
