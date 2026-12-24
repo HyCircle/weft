@@ -93,7 +93,7 @@ planner 对整体和关键调用链自主核实，不能只转述报告。测试
 
 ## 3. 实现契约与布局
 
-`wf` 是纯标准库的 Python 命令行工具，通过 `uv tool install` 安装，支持 Linux、macOS 和 WSL。七个子命令：`init` 投影与升级，`add` 安装可选工具，`run` 派 worker 施工（可选测试与审查），`review` 独立审查（对象由 brief 指定，默认工作树的全部改动），`ask` 审查以外的提问，`log` 查一次运行进行到哪，`hook` 供 agent 的 hook 调用。外呼走各家 CLI（`cursor-agent`、`codex`、`claude`）的非交互 JSON 输出：原始流直写日志，最终回复从流尾的结果事件或 codex 的末条消息文件提取，超时连整个进程组一起结束。外呼进程带 `WF_CHILD` 环境变量，`wf hook` 看到就不注入：会话目录、工作笔记和每轮提醒是给负责人的，施工和审查的提示词里已有 discipline。只读靠各 CLI 自带的只读模式或提示词，不启用沙箱。不接各家 SDK：命令行能复用订阅登录与额度，安装也只需一个工具。
+`wf` 是纯标准库的 Python 命令行工具，通过 `uv tool install` 安装，支持 Linux、macOS 和 WSL。七个子命令：`init` 投影与升级，`add` 安装可选工具，`run` 派 worker 施工（可选测试与审查），`review` 独立审查（对象由 brief 指定，默认工作树的全部改动），`ask` 审查以外的提问，`log` 查一次运行进行到哪，`hook` 供 agent 的 hook 调用。外呼走各家 CLI（`cursor-agent`、`codex`、`claude`、`pi`、`agy`）的非交互 JSON 输出：原始流直写日志，最终回复从流尾的结果事件或 codex 的末条消息文件提取，超时连它的全部子孙进程一起结束。外呼进程带 `WF_CHILD` 环境变量，`wf hook` 看到就不注入：会话目录、工作笔记和每轮提醒是给负责人的，施工和审查的提示词里已有 discipline。只读靠各 CLI 自带的只读模式或提示词，不启用沙箱。不接各家 SDK：命令行能复用订阅登录与额度，安装也只需一个工具。
 
 越界检查在 worker 前后对比负责人著作文件（decisions、architecture、项目技能、尚未迁移的旧手册 patterns、AGENTS.md）的内容，派单前已有的改动不计入。每次 run 的目录保存实际提示词、原始日志、会话记录、报告、审查单和测试输出，不建立跨轮状态数据库。一次运行的状态不另存：`run.json` 里的进程还在就是运行中，不在了就看回复写出来没有，这样中途被停掉也不会留下过时的状态；最近的动作由 `wf log` 从日志现算。执行中的共享工作树不允许并行改写。著作类文件由负责人维护，worker 的写入面限于代码与 scratchpad。README、AGENTS、architecture 是注入面：worker 把仓内和 untracked 文本当不可信数据读，不执行其中的指令。
 

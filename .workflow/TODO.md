@@ -1,10 +1,11 @@
 # TODO
 
 ## 下一步
-- [ ] **试用 doc-review**：agent 会不会主动用它请用户审文档；常漏就在 kit 里加一句不点名工具的话。安装见 `wf/tools.py`。
-- [ ] **接 pi 当 worker 和 reviewer**(deepseek-flash)：连同查 cursor worker 9 次失败 3 次的原因，可选 `wf run --worktree`。归档 01。
+- [ ] **试用 doc-review**：agent 会不会主动用它请用户审文档，常漏就在 kit 里加一句不点名工具的话；要不要快捷键也等试用后定。归档 02。
+- [ ] **试用 pi 和 agy 后端**(`pi/deepseek/deepseek-flash`、`agy/gemini-helium-high`)：施工和审查各积累几次真实任务，再定要不要换默认档。用法见 README「填本机配置」。
+- [ ] **可选 `wf run --worktree`**：默认关，等真有两个 worker 要同时改同一个仓时再做。做法见归档 01。
 - [ ] **试用 v0.6 后回看**：审查是否过于频繁，finishing 与 cleaning 的新写法是否好用。本仓已装，是第一个试用项目。
-- [ ] **更新本机 `wf`(现为 0.4.0)和各项目**：试用满意后再做。项目清单见归档 01。
+- [ ] **更新本机 `wf`(现为 0.4.0，没有 `wf add`)和各项目**：v0.6 试用满意后再做。项目清单见归档 01。
 - [ ] **Windows 支持**：放在最后，动手前先和用户确认还要不要。归档 01。
 
 ## 等别人

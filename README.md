@@ -31,7 +31,7 @@
 
 另外两类角色由 `wf` 外呼，你不直接和它们对话：
 
-- **worker**：外部 CLI（`cursor-agent`、`codex` 或 `claude`）里的模型，按 brief 在当前工作树改代码，不 commit，最终回复就是报告。
+- **worker**：外部 CLI（`cursor-agent`、`codex`、`claude`、`pi` 或 `agy`）里的模型，按 brief 在当前工作树改代码，不 commit，最终回复就是报告。
 - **reviewer**：只读的外部模型，按 brief 审查改动、现有代码、方案、结论或文档，判断能不能放心用于 brief 说的用途，并列出问题。
 
 ### 文档各有其家
@@ -57,7 +57,7 @@
 | Linux、macOS 或 WSL；git | 运行环境 |
 | [uv](https://docs.astral.sh/uv/)（或 pipx）、Python 3.10+ | 安装 `wf`；`wf` 只用标准库 |
 | 至少一个主 agent：Claude Code / Codex / Cursor | 运行 `/grill` `/planner` 等 skill |
-| 派单 CLI：`cursor-agent`、`codex`、`claude` 任选，需已登录 | 外呼 worker 与 reviewer |
+| 派单 CLI：`cursor-agent`、`codex`、`claude`、`pi`、`agy` 任选，需已登录 | 外呼 worker 与 reviewer |
 
 > 不派单、不做审查时，可以不装派单 CLI。
 
@@ -100,12 +100,12 @@ wf add doc-review                     # 装命令，并把技能链接给 Claude
 ```bash
 WF_TEST_CMD="uv run pytest"                      # wf run --review 怎么跑测试，比如 "npm test"、"go test ./..."
 
-# 派单模型，写法为「后端/模型」，后端 cursor | codex | claude，省略前缀时默认 cursor
+# 派单模型，写法为「后端/模型」，后端 cursor | codex | claude | pi | agy，省略前缀时默认 cursor
 WF_WORKER_MODEL="cursor/grok-4.7-high"           # 施工
 WF_REVIEW_MODEL="codex/gpt-6.2-sol"              # 独立审查：和 worker 不同家族
 ```
 
-`cursor/`、`codex/`、`claude/` 指的是**用哪个 CLI 外呼**，和模型属于哪家无关。审查模型要和 worker 属于不同的模型家族。`wf` 命令里可以用 `worker`、`review` 指代这两档。
+前缀指的是**用哪个 CLI 外呼**，和模型属于哪家无关。`pi` 的模型名自带供应商，如 `pi/deepseek/deepseek-flash`；`agy` 是 Antigravity CLI，如 `agy/gemini-helium-high`，可用的名字分别看 `pi --list-models` 和 `agy models`。审查模型要和 worker 属于不同的模型家族。`wf` 命令里可以用 `worker`、`review` 指代这两档。
 
 ### 3. 补项目信息
 
@@ -195,7 +195,7 @@ wf hook session-start|prompt        # 供 agent 的 hook 调用，平时不用�
 
 **越界检查**：worker 施工前后对比负责人著作的文件（`.workflow/decisions/`、`architecture.md`、`.workflow/skills/`、`AGENTS.md`），worker 动过的会列在输出里。派单前已有的改动不算。
 
-**只读**：cursor 用它的只读模式；claude 禁用编辑类工具；codex 靠提示词约束。三者都不启用沙箱。
+**只读**：cursor 用它的只读模式；claude、pi 和 agy 禁用编辑类工具，命令行仍可用；codex 靠提示词约束。都不启用沙箱。
 
 ### 会话收尾与归档
 
@@ -258,7 +258,7 @@ ai-workflow/
 ├── pyproject.toml    # 包定义，命令入口 wf
 ├── wf/               # 命令行工具（纯标准库）
 │   ├── cli.py        # 命令入口与配置读取
-│   ├── agent.py      # 外呼原语：三个后端、超时杀进程树、提取最终回复
+│   ├── agent.py      # 外呼原语：五个后端、超时杀进程树、提取最终回复
 │   ├── dispatch.py   # run / review / ask / log：施工、越界检查、测试、审查、提问、查进度
 │   ├── install.py    # init：投影 kit、技能链接、hook 登记、忽略规则
 │   ├── tools.py      # add：可选工具的目录与安装

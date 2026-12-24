@@ -81,9 +81,16 @@
 - **规则**:外呼进程带 `WF_CHILD`,`wf hook` 看到就不输出。
 - **在哪强制**:`wf/agent.py` 的 `call`、`wf/hook.py` 的 `run`;`tests/test_wf.py` 的 hook 用例。
 
+## FM-13 · 超时后外呼启动的命令还在跑
+
+- **症状**:`wf` 报超时,外呼执行的长命令仍在同一个工作树里运行。agy 上偶发(约二十次里两次),多数时候它退出前自己清理了。
+- **根因**:有的 CLI(实测 agy)让执行的命令另起会话,不在外呼的进程组里,只结束进程组管不到它,全靠 CLI 自己清理。agy 偶尔漏掉的内部原因未查明。
+- **规则**:结束外呼前先按父子关系列出全部子孙,再逐个结束。
+- **在哪强制**:`wf/agent.py` 的 `_stop`;`tests/test_wf.py` 的超时与终止用例(假 CLI 的子进程另起会话)。
+
 ---
 
 ## 有意保留的能力
 
-- cursor / codex / claude **三后端**:跨厂异构的第二双眼,也让 worker 可选 Claude 家模型。
+- cursor / codex / claude / pi / agy **五后端**:跨厂异构的第二双眼,也让 worker 可选各家模型。
 - `.git/info/exclude` 的 `/.cursor/` `/.agents/` 忽略项。

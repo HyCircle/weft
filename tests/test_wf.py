@@ -1,4 +1,4 @@
-"""wf 的端到端测试:真实 wf 代码路径,只把三个模型 CLI 换成受控假程序(tests/fake_cli.py)。"""
+"""wf 的端到端测试:真实 wf 代码路径,只把模型 CLI 换成受控假程序(tests/fake_cli.py)。"""
 
 from __future__ import annotations
 
@@ -19,10 +19,10 @@ FAKE = Path(__file__).parent / "fake_cli.py"
 
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
-    """把 cursor-agent / claude / codex 指向假程序;返回读取其调用记录的函数。"""
+    """把各模型 CLI 指向假程序;返回读取其调用记录的函数。"""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for name in ("cursor-agent", "claude", "codex"):
+    for name in ("cursor-agent", "claude", "codex", "pi", "agy"):
         (bin_dir / name).symlink_to(FAKE)
     record = tmp_path / "record.json"
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
@@ -43,7 +43,7 @@ def repo(tmp_path, monkeypatch):
     return root
 
 
-@pytest.mark.parametrize("backend", ["cursor", "claude", "codex"])
+@pytest.mark.parametrize("backend", ["cursor", "claude", "codex", "pi", "agy"])
 def test_call_returns_final_reply(fake, tmp_path, monkeypatch, backend):
     monkeypatch.setenv("FAKE_TEXT", "最终报告")
     rc, text = call(f"{backend}/m1", "提示词全文", log=tmp_path / "a.log", cwd=tmp_path)
@@ -51,6 +51,8 @@ def test_call_returns_final_reply(fake, tmp_path, monkeypatch, backend):
     rec = fake()
     assert rec["child"] == "1"
     prompt_seen = rec["stdin"] if backend != "cursor" else rec["argv"][rec["argv"].index("-p") + 1]
+    if backend == "agy":
+        prompt_seen = json.loads(prompt_seen)["message"]["content"]
     assert prompt_seen == "提示词全文"
 
 
@@ -61,13 +63,18 @@ def test_read_only_and_write_flags(fake, tmp_path):
     assert "--disallowedTools" not in fake()["argv"]
     call("cursor/m", "p", log=tmp_path / "a.log", cwd=tmp_path)
     assert "ask" in fake()["argv"] and "--force" not in fake()["argv"]
+    for spec, rule in (("pi/m", "edit,write"), ("agy/m", '{"permissions": {"deny": ["write_file(*)"]}}')):
+        call(spec, "p", log=tmp_path / "a.log", cwd=tmp_path)
+        assert rule in fake()["argv"]
+        call(spec, "p", log=tmp_path / "a.log", cwd=tmp_path, write=True)
+        assert rule not in fake()["argv"]
 
 
-@pytest.mark.parametrize("backend", ["cursor", "codex"])
+@pytest.mark.parametrize("backend", ["cursor", "codex", "pi", "agy"])
 def test_agent_error_and_missing_result(fake, tmp_path, monkeypatch, backend):
     monkeypatch.setenv("FAKE_MODE", "error")
     rc, text = call(f"{backend}/m", "p", log=tmp_path / "a.log", cwd=tmp_path)
-    assert rc == 3 and "AGENT-ERROR" in text
+    assert rc == 3 and "AGENT-ERROR: boom" in text and "看 app.py" in text
     monkeypatch.setenv("FAKE_MODE", "none")
     rc, text = call(f"{backend}/m", "p", log=tmp_path / "a.log", cwd=tmp_path)
     assert rc == 4 and "AGENT-NO-RESULT" in text and "half-line" in text
@@ -325,7 +332,7 @@ def _output(capsys) -> tuple[Path, str]:
     return Path.cwd() / ".workflow/scratchpad/runs" / out.split("run: ")[1].split("(")[0], out
 
 
-@pytest.mark.parametrize("backend", ["cursor", "claude", "codex"])
+@pytest.mark.parametrize("backend", ["cursor", "claude", "codex", "pi", "agy"])
 def test_resume_continues_recorded_session(fake, repo, monkeypatch, capsys, backend):
     brief = _setup_workflow(repo, "true")
     assert main(["review", str(brief), "--model", f"{backend}/m9"]) == 0

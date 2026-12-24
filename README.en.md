@@ -31,7 +31,7 @@ This repository is the **single source** of the workflow. It installs as a comma
 
 Two more roles are called by `wf`. You don't talk to them directly:
 
-- **worker**: a model in an external CLI (`cursor-agent`, `codex`, or `claude`). It edits code in the current working tree according to the brief, never commits, and its final reply is its report.
+- **worker**: a model in an external CLI (`cursor-agent`, `codex`, `claude`, `pi`, or `agy`). It edits code in the current working tree according to the brief, never commits, and its final reply is its report.
 - **reviewer**: a read-only external model. It reviews whatever the brief names (changes, existing code, a plan, conclusions, or a document), judges whether it can be relied on for the purpose the brief states, and lists problems.
 
 ### Where each kind of document lives
@@ -57,7 +57,7 @@ Two more roles are called by `wf`. You don't talk to them directly:
 | Linux, macOS, or WSL; git | Runtime environment |
 | [uv](https://docs.astral.sh/uv/) (or pipx), Python 3.10+ | Installing `wf`; `wf` uses only the standard library |
 | At least one main agent: Claude Code / Codex / Cursor | Running the `/grill`, `/planner`, … skills |
-| Dispatch CLIs: any of `cursor-agent`, `codex`, `claude`, logged in | Calling workers and reviewers |
+| Dispatch CLIs: any of `cursor-agent`, `codex`, `claude`, `pi`, `agy`, logged in | Calling workers and reviewers |
 
 > If you don't dispatch work or run reviews, you can skip the dispatch CLIs.
 
@@ -100,12 +100,12 @@ The first `wf init` creates `.workflow/workflow.env`. Edit it for your project:
 ```bash
 WF_TEST_CMD="uv run pytest"                      # how wf run --review runs tests, e.g. "npm test", "go test ./..."
 
-# Dispatch models, written as "backend/model". Backend is cursor | codex | claude; cursor if omitted.
+# Dispatch models, written as "backend/model". Backend is cursor | codex | claude | pi | agy; cursor if omitted.
 WF_WORKER_MODEL="cursor/grok-4.7-high"           # implementation
 WF_REVIEW_MODEL="codex/gpt-6.2-sol"              # independent reviews: a different family from the worker
 ```
 
-`cursor/`, `codex/`, and `claude/` name **which CLI makes the call**, not which company the model comes from. The reviewer must be from a different model family than the worker. In `wf` commands, `worker` and `review` refer to these two settings.
+The prefix names **which CLI makes the call**, not which company the model comes from. `pi` model names include the provider, as in `pi/deepseek/deepseek-flash`; `agy` is the Antigravity CLI, as in `agy/gemini-helium-high` (list names with `pi --list-models` and `agy models`). The reviewer must be from a different model family than the worker. In `wf` commands, `worker` and `review` refer to these two settings.
 
 ### 3. Add project info
 
@@ -195,7 +195,7 @@ Exit codes: 0 means every call finished normally (not that the work passed); 2 m
 
 **Overreach check**: before and after the worker runs, `wf` compares the owner-authored files (`.workflow/decisions/`, `architecture.md`, `.workflow/skills/`, `AGENTS.md`); anything the worker changed is listed in the output. Changes that existed before dispatch don't count.
 
-**Read-only**: cursor uses its read-only mode; claude has editing tools disabled; codex is constrained by the prompt. None of them run in a sandbox.
+**Read-only**: cursor uses its read-only mode; claude, pi, and agy have editing tools disabled but keep the shell; codex is constrained by the prompt. None of them run in a sandbox.
 
 ### Wrap-up and archiving
 
@@ -258,7 +258,7 @@ ai-workflow/
 ├── pyproject.toml    # package definition; wf entry point
 ├── wf/               # the command-line tool (standard library only)
 │   ├── cli.py        # command entry and config loading
-│   ├── agent.py      # call primitive: three backends, timeout kills the process tree, extracts the final reply
+│   ├── agent.py      # call primitive: five backends, timeout kills the process tree, extracts the final reply
 │   ├── dispatch.py   # run / review / ask / log: implementation, overreach check, tests, review, questions, progress
 │   ├── install.py    # init: project the kit, skill links, hook entries, ignore rules
 │   ├── tools.py      # add: the list of optional tools and their installation

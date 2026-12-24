@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -14,7 +15,7 @@ import tempfile
 from pathlib import Path
 
 TIMEOUT_RC = 124
-BACKENDS = ("cursor", "codex", "claude")
+BACKENDS = ("cursor", "codex", "claude", "pi", "agy")
 CHILD_ENV = "WF_CHILD"  # 外呼的进程带上它,wf hook 看到就不注入给负责人用的上下文
 
 
@@ -23,12 +24,12 @@ def split_spec(spec: str) -> tuple[str, str]:
     return (backend, model) if model else ("cursor", spec)
 
 
-def _argv(backend: str, model: str, prompt: str, write: bool, last_msg: Path, resume: str) -> tuple[list[str], bool]:
-    """返回 (命令行, 提示词是否走标准输入)。只读靠 CLI 自带模式或提示词约束,不启用沙箱。"""
+def _argv(backend: str, model: str, prompt: str, write: bool, last_msg: Path, resume: str) -> tuple[list[str], str]:
+    """返回 (命令行, 标准输入的内容)。只读靠 CLI 自带模式或提示词约束,不启用沙箱。"""
     if backend == "cursor":
         mode = ["--force"] if write else ["--mode", "ask"]
         return ["cursor-agent", "-p", prompt, *(["--resume", resume] if resume else []), "--model", model,
-                "--output-format", "stream-json", "--trust", *mode], False
+                "--output-format", "stream-json", "--trust", *mode], ""
     if backend == "claude":
         argv = ["claude", "-p", "--model", model, "--output-format", "stream-json", "--verbose",
                 "--dangerously-skip-permissions"]
@@ -36,9 +37,20 @@ def _argv(backend: str, model: str, prompt: str, write: bool, last_msg: Path, re
             argv += ["--resume", resume]
         if not write:
             argv += ["--disallowedTools", "Edit,Write,NotebookEdit"]
-        return argv, True
+        return argv, prompt
+    if backend == "pi":
+        return ["pi", "-p", "--mode", "json", "--model", model, *(["--session", resume] if resume else []),
+                *([] if write else ["--exclude-tools", "edit,write"])], prompt
+    if backend == "agy":
+        argv = ["agy", "--model", model, "--input-format", "stream-json", "--output-format", "stream-json",
+                "--dangerously-skip-permissions"]
+        if resume:
+            argv += ["--conversation", resume]
+        if not write:  # write_file 权限管着它所有的改文件工具
+            argv += ["--settings", json.dumps({"permissions": {"deny": ["write_file(*)"]}})]
+        return [*argv, "--print="], json.dumps({"event": "user", "message": {"content": prompt}}) + "\n"
     return ["codex", "exec", *(["resume"] if resume else []), "--dangerously-bypass-approvals-and-sandbox", "-m", model,
-            "--json", "-o", str(last_msg), *([resume] if resume else []), "-"], True
+            "--json", "-o", str(last_msg), *([resume] if resume else []), "-"], prompt
 
 
 def read_events(log: Path) -> list[dict]:
@@ -55,7 +67,8 @@ def read_events(log: Path) -> list[dict]:
 
 def session_id(events: list[dict]) -> str:
     """后端的会话 ID,一开始就在事件流里;没有时为空。"""
-    return next((s for e in events if (s := e.get("thread_id") or e.get("session_id"))), "")
+    return next((s for e in events if (s := e.get("thread_id") or e.get("session_id") or e.get("conversation_id")
+                                       or (e.get("type") == "session" and e["id"]))), "")
 
 
 def _step(e: dict) -> str:
@@ -72,6 +85,12 @@ def _step(e: dict) -> str:
         if said := " ".join(b["text"] for b in blocks if b.get("type") == "text"):
             return said
         calls = [(b["name"], b["input"]) for b in blocks if b.get("type") == "tool_use"]
+    elif kind == "tool_execution_start":  # pi
+        calls = [(e["toolName"], e["args"])]
+    elif kind == "message_end" and e["message"]["role"] == "assistant":
+        return " ".join(b["text"] for b in e["message"]["content"] if b["type"] == "text")
+    elif (step := e.get("step_update") or {}).get("tool_info") and step["state"] == "ACTIVE":  # agy
+        calls = [(step["tool_info"]["name"], step["tool_info"].get("parameters") or {})]
     else:
         return ""
     return " ".join(f"{name} {next((v for v in args.values() if v and isinstance(v, str)), '')}" for name, args in calls)
@@ -94,6 +113,20 @@ def _parse(backend: str, events: list[dict], last_msg: Path) -> tuple[int, str]:
             return 4, ""
         message = err.get("message") or (err.get("error") or {}).get("message") or json.dumps(err, ensure_ascii=False)
         return 3, f"<<<AGENT-ERROR: {message}>>>"
+    if backend == "pi":  # 出错时退出码也是 0,看最后一条模型消息的 stopReason
+        last = next((e["message"] for e in reversed(events)
+                     if e.get("type") == "message_end" and e["message"]["role"] == "assistant"), {})
+        text = "".join(b["text"] for b in last.get("content", []) if b["type"] == "text").strip()
+        if last.get("stopReason") == "stop" and text:
+            return 0, text
+        if last.get("stopReason") in ("error", "aborted", "length"):
+            return 3, f"<<<AGENT-ERROR: {last.get('errorMessage') or last['stopReason']}>>>"
+        return 4, ""
+    if backend == "agy":
+        result = next((e["result"] for e in reversed(events) if e.get("event") == "result"), {})
+        if result.get("status") == "SUCCESS":
+            return (0, text) if (text := result["response"].strip()) else (4, "")
+        return (3, f"<<<AGENT-ERROR: {result.get('error') or result['status']}>>>") if result else (4, "")
     # cursor 与 claude 的流都以 type=result 事件收尾
     result = next((e for e in reversed(events) if e.get("type") == "result"), None)
     if result is None:
@@ -104,6 +137,25 @@ def _parse(backend: str, events: list[dict], last_msg: Path) -> tuple[int, str]:
     return 3, f"<<<AGENT-ERROR: {reason}>>>"
 
 
+def _stop(proc: subprocess.Popen) -> None:
+    """结束外呼进程和它的全部子孙。有的 CLI 让执行的命令另起会话,不在外呼的进程组里,所以趁父子关系还在先列出来。"""
+    children: dict[int, list[int]] = {}
+    for line in subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout.splitlines():
+        pid, ppid = map(int, line.split())
+        children.setdefault(ppid, []).append(pid)
+    tree = [proc.pid]
+    for pid in tree:
+        tree += children.get(pid, [])
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, sig)
+        for pid in tree[1:]:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, sig)
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            proc.wait(timeout=5)
+
+
 def call(spec: str, prompt: str, *, log: Path, cwd: Path, timeout: int = 0, write: bool = False,
          resume: str = "") -> tuple[int, str]:
     """跑一次外呼;resume 给出会话 ID 时接着那个会话。失败时回复里写原因和最后几个动作。"""
@@ -112,15 +164,14 @@ def call(spec: str, prompt: str, *, log: Path, cwd: Path, timeout: int = 0, writ
         return 3, f"<<<AGENT-ERROR: 未知后端 {backend}(支持 {'|'.join(BACKENDS)})>>>"
     log.parent.mkdir(parents=True, exist_ok=True)
     last_msg = log.with_suffix(".last.txt")
-    argv, via_stdin = _argv(backend, model, prompt, write, last_msg, resume)
+    argv, stdin_text = _argv(backend, model, prompt, write, last_msg, resume)
     if not shutil.which(argv[0]):
         return 3, f"<<<AGENT-ERROR: 找不到 {argv[0]}>>>"
 
     with tempfile.TemporaryFile() as stdin, open(log, "wb") as out:
-        if via_stdin:
-            stdin.write(prompt.encode("utf-8"))
-            stdin.seek(0)
-        proc = subprocess.Popen(argv, cwd=cwd, stdin=stdin if via_stdin else subprocess.DEVNULL, stdout=out,
+        stdin.write(stdin_text.encode("utf-8"))
+        stdin.seek(0)
+        proc = subprocess.Popen(argv, cwd=cwd, stdin=stdin, stdout=out,
                                 stderr=subprocess.STDOUT, start_new_session=True, env={**os.environ, CHILD_ENV: "1"})
         timed_out = False
         try:
@@ -129,12 +180,7 @@ def call(spec: str, prompt: str, *, log: Path, cwd: Path, timeout: int = 0, writ
             timed_out = True
         finally:  # 超时或 wf 自己被终止时,连同它派生的进程一起结束
             if proc.poll() is None:
-                os.killpg(proc.pid, signal.SIGTERM)
-                try:
-                    proc.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                    proc.wait()
+                _stop(proc)
 
     events = read_events(log)
     rc, text = (TIMEOUT_RC, f"<<<AGENT-TIMEOUT: {timeout} 秒>>>") if timed_out else _parse(backend, events, last_msg)
