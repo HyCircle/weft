@@ -127,7 +127,7 @@ uv tool upgrade weft      # 然后在每个项目里重跑 weft init
 
 ## 参与开发
 
-为什么这样设计见 [docs/design.md](docs/design.md)，怎么改见 [docs/MAINTAINERS.md](docs/MAINTAINERS.md)，改代码前先看 [docs/failure-modes.md](docs/failure-modes.md)。跑测试：`uv run --group dev pytest tests -q`。
+本仓用 weft 管理自己：系统现状见 [architecture.md](.workflow/architecture.md)，为什么这样设计见 [ADR](.workflow/decisions/)，怎么改见 [change-weft 技能](.workflow/skills/change-weft/SKILL.md)。跑测试：`uv run --group dev pytest tests -q`。
 
 ## 许可证
 

@@ -127,7 +127,7 @@ uv tool upgrade weft      # then run weft init again in every project
 
 ## Development
 
-[docs/design.md](docs/design.md) explains the design, [docs/MAINTAINERS.md](docs/MAINTAINERS.md) how to make changes, and [docs/failure-modes.md](docs/failure-modes.md) what to know before touching the code (all in Chinese). Run the tests with `uv run --group dev pytest tests -q`.
+This repo manages itself with weft: [architecture.md](.workflow/architecture.md) describes the system, the [ADRs](.workflow/decisions/) explain why it is designed this way, and the [change-weft skill](.workflow/skills/change-weft/SKILL.md) covers how to make changes (all in Chinese). Run the tests with `uv run --group dev pytest tests -q`.
 
 ## License
 

@@ -404,7 +404,7 @@ def test_resume_worker_after_timeout_or_stop(fake, repo, monkeypatch, capsys):
     assert main(["run", str(brief), "--resume", str(first)]) == 0
 
 
-@pytest.mark.skipif(os.name == "nt", reason="Windows 上结束进程不给它清理的机会,见 FM-13")
+@pytest.mark.skipif(os.name == "nt", reason="Windows 上结束进程不给它清理的机会,见 ADR-0002")
 def test_terminating_wf_stops_the_agent(fake, repo, monkeypatch):
     brief = _setup_workflow(repo, "true")
     pidfile = repo.parent / "pid"
