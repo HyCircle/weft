@@ -2,13 +2,13 @@
 
 English | [中文](README.md)
 
-A multi-agent development workflow you install into a git project. The agent you talk to (Claude Code or Codex) is the owner: it does the work itself or hands it to a cheaper model, and has a model from another vendor review the result before it reaches you. You make the decisions; the owner takes care of the rest.
+A multi-agent development workflow you install into a git project. The agent you talk to (Claude Code or Codex) is the owner: it does the work itself or hands it to a cheaper model, and when the work is complex or mistakes would be costly, it has a model from another vendor review the result before it reaches you. You make the decisions; the owner takes care of the rest.
 
 weft is a command-line tool plus a set of skills written in Markdown, with no background service. It calls models through each vendor's own command-line tool, so it uses the logins and quotas you already have. The skills, the prompts, and weft's own messages are in Chinese.
 
 ## What it does
 
-- **The reviewer is not the author.** Code, experimental results, plans, and important documents are reviewed once by another vendor's model. The owner deals with each finding before handing you the result.
+- **The reviewer is not the author.** Work that is complex, or where a mistake would be costly and hard to notice, is reviewed once by another vendor's model. The owner deals with each finding before handing you the result. You can also ask for a review at any time.
 - **Expensive models focus on judgment.** Understanding the goal, breaking it down, and verifying results stay with the main agent. Writing code and running experiments can be handed off.
 - **Decisions and lessons stay in the repo.** Design decisions become ADRs (architecture decision records), recurring tasks become project skills, and every session leaves an archive. A new session, or a different agent, can pick up from there.
 - **A short set of rules.** Less is more, fix the root cause, no silent fallbacks: six in all, injected at the start of every session.
@@ -48,7 +48,7 @@ In Claude Code, call a skill as a slash command, such as `/planner`. In Codex, w
 | Skill | When to use it |
 |---|---|
 | `/grill` | Something has to be decided: an approach, a trade-off, a design. It checks the facts first, then lists numbered questions, each with a recommendation, so you can just answer "agree". Writes no code |
-| `/planner` | Something has to be done. It does the work or hands it off, verifies it, has it reviewed, and comes back to you with the result |
+| `/planner` | Something has to be done. It does the work or hands it off, verifies it, has it reviewed when that is called for, and comes back to you with the result |
 | `/finishing` | The session is ending. Writes the archive, updates the TODO, and gives you an opening prompt for next time |
 | `/cleaning` | About 10 archives have piled up, or the docs are out of date. Tidies docs and skills and removes bulky temporary files |
 | `/holistic` | The project has grown complex. A strong model reads the whole design and the key code to find what can be merged or deleted |
@@ -57,7 +57,7 @@ A typical round:
 
 ```text
 /grill How should we do caching?               → you settle it together, recorded as ADR-0001
-/planner Implement the cache as in ADR-0001    → work, tests, independent review; you decide whether to commit
+/planner Implement the cache as in ADR-0001    → work, tests, a review if needed; you decide whether to commit
 /finishing                                     → archive, and an opening prompt for next time
 ```
 
