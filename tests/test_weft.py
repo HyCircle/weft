@@ -13,8 +13,8 @@ from pathlib import Path
 import psutil
 import pytest
 
-from wf.agent import call
-from wf.cli import main
+from weft.agent import call
+from weft.cli import main
 
 FAKE = Path(__file__).parent / "fake_cli.py"
 START = 15 if os.name == "nt" else 1  # 秒,够假 CLI 启动并写出第一个动作
@@ -154,7 +154,7 @@ def test_run_failure_exit_code_and_review_only(fake, repo, monkeypatch, capsys):
 
 
 def test_config_keeps_inner_quotes(repo):
-    from wf.cli import _config
+    from weft.cli import _config
     (repo / ".workflow").mkdir()
     (repo / ".workflow/workflow.env").write_text(
         "WF_TEST_CMD='Rscript -e \"devtools::test()\"'  # 注释\n"
@@ -231,7 +231,7 @@ def test_init_projects_kit_entries_and_exclude(repo, capsys):
 def test_command_line_reads_and_writes_utf8_whatever_the_local_encoding(repo):
     """Windows 的本地编码写不出「✓」,也读不对 UTF-8 的输入;漏写 encoding 的读写在这里报错。"""
     env = {**os.environ, "PYTHONIOENCODING": "gbk", "PYTHONPATH": str(Path(__file__).parents[1])}
-    wf = [sys.executable, "-X", "warn_default_encoding", "-W", "error::EncodingWarning", "-m", "wf"]
+    wf = [sys.executable, "-X", "warn_default_encoding", "-W", "error::EncodingWarning", "-m", "weft"]
     out = subprocess.run([*wf, "init"], cwd=repo, env=env, capture_output=True)
     assert out.returncode == 0 and "✓ 机制副本" in out.stdout.decode("utf-8")
     data = json.dumps({"session_id": "会话", "cwd": str(repo)}, ensure_ascii=False).encode("utf-8")
@@ -240,10 +240,10 @@ def test_command_line_reads_and_writes_utf8_whatever_the_local_encoding(repo):
 
 
 def test_hanging_test_command_is_stopped(fake, repo, monkeypatch, capsys):
-    import wf.dispatch
+    import weft.dispatch
     brief = _setup_workflow(repo, f"'{sys.executable}' -c 'import time; print(1, flush=True); time.sleep(60)'"
                             if os.name != "nt" else "ping -n 60 127.0.0.1")
-    monkeypatch.setattr(wf.dispatch, "TIMEOUT_TEST", 1)
+    monkeypatch.setattr(weft.dispatch, "TIMEOUT_TEST", 1)
     start = time.time()
     assert main(["run", str(brief), "--review"]) == 0
     assert "失败(超时 1 秒)" in capsys.readouterr().out and time.time() - start < 30
@@ -295,7 +295,7 @@ def test_hook_injects_session_context(repo, monkeypatch, capsys):
 
 @pytest.mark.parametrize("codex", [False, True])
 def test_hook_registration_keeps_other_hooks_and_runs_in_the_hosts_shell(repo, tmp_path, codex):
-    from wf.install import _hooks
+    from weft.install import _hooks
     path = repo / "settings.json"
     other = {"type": "command", "command": "project-tool hook session-start"}
     path.write_text(json.dumps({"hooks": {"SessionStart": [
@@ -350,7 +350,7 @@ def test_init_skips_tracked_hook_config_and_remembers_backends(repo, capsys):
 
 
 def test_backends_inferred_from_legacy_block(repo):
-    from wf.install import installed_backends, installed_track
+    from weft.install import installed_backends, installed_track
     (repo / ".git/info/exclude").write_text(
         "# —— ai-workflow BEGIN(旧版)——\n/.workflow/\n/AGENTS.md\n/.claude/\n/.agents/\n# —— ai-workflow END ——\n", encoding="utf-8")
     assert installed_backends(repo) == ["cc", "codex"] and installed_track(repo) is False
@@ -380,9 +380,9 @@ def test_resume_continues_recorded_session(fake, repo, monkeypatch, capsys, back
 
 
 def test_resume_worker_after_timeout_or_stop(fake, repo, monkeypatch, capsys):
-    import wf.dispatch
+    import weft.dispatch
     brief = _setup_workflow(repo, "true")
-    monkeypatch.setattr(wf.dispatch, "TIMEOUT", START)
+    monkeypatch.setattr(weft.dispatch, "TIMEOUT", START)
     monkeypatch.setenv("FAKE_MODE", "sleep")
     monkeypatch.setenv("FAKE_CHILD_PIDFILE", str(repo.parent / "pid"))
     assert main(["run", str(brief), "--model", "claude/w"]) == 2
@@ -401,7 +401,7 @@ def test_terminating_wf_stops_the_agent(fake, repo, monkeypatch):
     pidfile = repo.parent / "pid"
     monkeypatch.setenv("FAKE_MODE", "sleep")
     monkeypatch.setenv("FAKE_CHILD_PIDFILE", str(pidfile))
-    p = subprocess.Popen([sys.executable, "-m", "wf", "run", str(brief)],
+    p = subprocess.Popen([sys.executable, "-m", "weft", "run", str(brief)],
                          env={**os.environ, "PYTHONPATH": str(Path(__file__).parents[1])}, stdout=subprocess.DEVNULL)
     while not (pidfile.exists() and pidfile.read_text(encoding="utf-8")):
         time.sleep(0.05)

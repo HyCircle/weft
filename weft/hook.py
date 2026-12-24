@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from wf.agent import CHILD_ENV
+from weft.agent import CHILD_ENV
 
 
 def _input() -> dict:
@@ -54,7 +54,7 @@ def run(event: str) -> int:
     if event == "session-start":
         print(session_start(root, data.get("session_id")))
     else:
-        from wf.cli import _config
+        from weft.cli import _config
         if reminder := _config(root).get("WF_REMINDER"):
             print(reminder)
     return 0

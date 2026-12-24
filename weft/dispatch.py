@@ -16,8 +16,8 @@ from pathlib import Path
 
 import psutil
 
-from wf import KIT
-from wf.agent import call, last_steps, read_events, run_logged, session_id
+from weft import KIT
+from weft.agent import call, last_steps, read_events, run_logged, session_id
 
 # 负责人著作的文件;worker 改动它们属越界
 PROTECTED = (".workflow/decisions", ".workflow/architecture.md", ".workflow/skills", ".workflow/patterns", "AGENTS.md")

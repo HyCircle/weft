@@ -46,8 +46,8 @@ def _model(spec: str, cfg: dict[str, str]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="weft", description="ai-workflow 命令行工具")
-    ap.add_argument("--version", action="version", version=f"weft {version('ai-workflow')}")
+    ap = argparse.ArgumentParser(prog="weft", description="半自动多 agent 开发工作流")
+    ap.add_argument("--version", action="version", version=f"weft {version('weft')}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("init", help="安装或升级到目标 git 仓")
@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
 
     a = ap.parse_args(argv)
     if a.cmd == "init":
-        from wf.install import init, installed_backends, installed_track
+        from weft.install import init, installed_backends, installed_track
         root = _root(Path(a.path))
         backends = [b for b in a.backends.split(",") if b] if a.backends else installed_backends(root)
         if bad := set(backends) - {"cc", "codex", "cursor"}:
@@ -90,23 +90,23 @@ def main(argv: list[str] | None = None) -> int:
         return init(root, track, backends)
 
     if a.cmd == "add":
-        from wf.tools import add, listing
+        from weft.tools import add, listing
         if a.name:
             return add(a.name, a.source)
         print(listing())
         return 0
 
     if a.cmd == "hook":
-        from wf.hook import run as hook
+        from weft.hook import run as hook
         return hook(a.event)
 
     root = _root(Path.cwd())
     if a.cmd == "log":
-        from wf.dispatch import progress
+        from weft.dispatch import progress
         print(progress(root, a.run))
         return 0
 
-    from wf.dispatch import Run, load_session
+    from weft.dispatch import Run, load_session
     cfg = _config(root)
     if not a.brief.is_file():
         sys.exit(f"✗ 说明文件不存在: {str(a.brief)[:80]}(参数是文件路径,不是正文)")

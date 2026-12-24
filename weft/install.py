@@ -9,7 +9,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from wf import KIT, SEED
+from weft import KIT, SEED
 
 BEGIN = "# —— ai-workflow BEGIN(.workflow 投影 + 后端入口,本地忽略;weft init 生成,勿手改)——"
 END = "# —— ai-workflow END ——"

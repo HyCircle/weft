@@ -10,11 +10,11 @@
 本仓就是工作流的源头，运行时用的是自己的源码：
 
 - 命令一律写 `uv run weft …`。直接写 `weft` 用的是全局安装的版本，可能是旧版。
-- 机制只改 `wf/kit/`、`wf/seed/`；`.workflow/kit/` 是副本，改完源头后跑 `uv run weft init` 更新。
+- 机制只改 `weft/kit/`、`weft/seed/`；`.workflow/kit/` 是副本，改完源头后跑 `uv run weft init` 更新。
 
 ## 协作约定
 
-改机制前读 `docs/MAINTAINERS.md`(写提示词的规矩、门禁、更新流程)，改 `wf/` 代码前读 `docs/failure-modes.md`。
+改机制前读 `docs/MAINTAINERS.md`(写提示词的规矩、门禁、更新流程)，改 `weft/` 代码前读 `docs/failure-modes.md`。
 
 ## 文档路由(skills 正文用简写,以此为准)
 

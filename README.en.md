@@ -1,4 +1,4 @@
-# ai-workflow
+# weft
 
 English | [中文](README.md)
 
@@ -75,7 +75,7 @@ Two more roles are called by `weft`. You don't talk to them directly:
 ### 1. Install `weft` and set up your project
 
 ```bash
-uv tool install git+<this-repo-url>   # installs the weft command; upgrade with: uv tool upgrade ai-workflow
+uv tool install git+<this-repo-url>   # installs the weft command; upgrade with: uv tool upgrade weft
 cd /path/to/your-project
 weft init                               # track mode, Claude Code entry only, by default
 ```
@@ -91,7 +91,7 @@ weft init --no-track                    # keep all workflow files out of version
 
 Re-running `weft init` is how you upgrade; without options it keeps the mode and backends already installed. It overwrites `.workflow/kit/` and refreshes skill links and hook entries. ADRs, architecture, TODO, project skills, `workflow.env`, and an existing `AGENTS.md` are left alone.
 
-Upgrading from 0.6 or earlier: the command is now `weft` instead of `wf`. Installing the new version removes the old command, so re-run `weft init` in every project, or its hooks still point at the old one; change any `wf` commands in `AGENTS.md` yourself. Settings that start with `WF_` keep their names.
+Upgrading from 0.6 or earlier: the package `ai-workflow` and its command `wf` are now both called `weft`. After installing the new version, re-run `weft init` in every project to point its hooks at the new command, then remove the old version with `uv tool uninstall ai-workflow`; change any `wf` commands in `AGENTS.md` yourself. Settings that start with `WF_` keep their names.
 
 Upgrading from 0.3, in addition: models are now two tiers. Remove `WF_REVIEW_MODEL_STRONG` from `workflow.env` and change the model tiers in the project tool conventions of `AGENTS.md` to `worker` / `review` (or just delete the `strong` line). The next `/cleaning` proposes moving old playbooks in `.workflow/patterns/` to project skills.
 
@@ -263,9 +263,9 @@ There's no uninstall command. To remove it by hand, delete `.workflow/kit/` (or 
 ## Repository layout (for maintainers)
 
 ```text
-ai-workflow/
+weft/
 ├── pyproject.toml    # package definition; weft entry point
-├── wf/               # the command-line tool
+├── weft/             # the command-line tool
 │   ├── cli.py        # command entry and config loading
 │   ├── agent.py      # call primitive: five backends, timeout kills the process tree, extracts the final reply
 │   ├── dispatch.py   # run / review / ask / log: implementation, overreach check, tests, review, questions, progress
@@ -288,6 +288,6 @@ ai-workflow/
 ### Changing the workflow
 
 1. Change this repo only, never the `.workflow/kit/` copy inside a project.
-2. Before changing code in `wf/`, read `docs/failure-modes.md`.
+2. Before changing code in `weft/`, read `docs/failure-modes.md`.
 3. Run the tests before committing: `uv run --group dev pytest tests -q`.
 4. To update your machine: `uv tool install --reinstall .`, then re-run `weft init` in each project.

@@ -1,4 +1,4 @@
-# ai-workflow
+# weft
 
 [English](README.en.md) | 中文
 
@@ -75,7 +75,7 @@
 ### 1. 安装 `weft` 并装进项目
 
 ```bash
-uv tool install git+<本仓地址>        # 全局装上 weft 命令；升级用 uv tool upgrade ai-workflow
+uv tool install git+<本仓地址>        # 全局装上 weft 命令；升级用 uv tool upgrade weft
 cd /path/to/your-project
 weft init                               # 默认 track 模式、只建 Claude Code 入口
 ```
@@ -91,7 +91,7 @@ weft init --no-track                    # 工作流文件完全不进版本库
 
 重跑 `weft init` 就是升级，不带选项时沿用已装的模式和后端：覆盖 `.workflow/kit/`、更新技能链接和 hook 条目；ADR、architecture、TODO、项目技能、`workflow.env` 和已有的 `AGENTS.md` 都不动。
 
-从 0.6 及更早升级：命令名由 `wf` 改为 `weft`，装上新版后旧命令就没有了，每个项目都要重跑一次 `weft init`，否则 hook 还指着旧命令；`AGENTS.md` 里写到的 `wf` 命令自己改。`WF_` 开头的配置名不变。
+从 0.6 及更早升级：包名和命令名由 `ai-workflow`、`wf` 改为 `weft`。装好新版后在每个项目重跑一次 `weft init`，把 hook 换到新命令，再用 `uv tool uninstall ai-workflow` 卸掉旧版；`AGENTS.md` 里写到的 `wf` 命令自己改。`WF_` 开头的配置名不变。
 
 从 0.3 升级：还有，模型改为两档，自己删掉 `workflow.env` 里的 `WF_REVIEW_MODEL_STRONG`，把 `AGENTS.md`「项目工具约定」里的模型分档改成 `worker` / `review` 两档（删掉 `strong` 那行即可）；旧手册 `.workflow/patterns/` 由下一次 `/cleaning` 提议迁成项目技能。
 
@@ -263,9 +263,9 @@ no-track 模式下 ADR 只存在本机，丢了就没了。换模式时带 `--tr
 ## 本仓结构（维护者）
 
 ```text
-ai-workflow/
+weft/
 ├── pyproject.toml    # 包定义，命令入口 weft
-├── wf/               # 命令行工具
+├── weft/             # 命令行工具
 │   ├── cli.py        # 命令入口与配置读取
 │   ├── agent.py      # 外呼原语：五个后端、超时杀进程树、提取最终回复
 │   ├── dispatch.py   # run / review / ask / log：施工、越界检查、测试、审查、提问、查进度
@@ -288,6 +288,6 @@ ai-workflow/
 ### 修改机制
 
 1. 只改本仓，不要在目标项目的 `.workflow/kit/` 副本上改。
-2. 改 `wf/` 的代码之前，先读 `docs/failure-modes.md`。
+2. 改 `weft/` 的代码之前，先读 `docs/failure-modes.md`。
 3. 提交前跑测试：`uv run --group dev pytest tests -q`。
 4. 本机更新：`uv tool install --reinstall .`，再在目标项目里重跑 `weft init`。

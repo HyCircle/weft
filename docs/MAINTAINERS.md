@@ -1,26 +1,26 @@
-# MAINTAINERS —— 怎么改本仓(ai-workflow)
+# MAINTAINERS —— 怎么改本仓(weft)
 
-> 本仓 = 半自动多 agent 工作流的**机制单一事实源(SOT)**,以 Python 包 `ai-workflow` 分发,命令入口 `weft`。
-> 机制文件在 `wf/kit/`,由 `weft init` 整包复制进消费仓 `.workflow/kit/`。**方向单一(本仓 → 项目)**,
+> 本仓 = 半自动多 agent 工作流的**机制单一事实源(SOT)**,以 Python 包 `weft` 分发,命令入口 `weft`。
+> 机制文件在 `weft/kit/`,由 `weft init` 整包复制进消费仓 `.workflow/kit/`。**方向单一(本仓 → 项目)**,
 > 不在项目里的副本上改再回抓。
 
 ## 冷启动读什么
-`wf/kit/discipline.md`(六条纪律)→ `wf/seed/AGENTS.md`(文档路由)→ `README.md`(用法)→ `docs/design.md`(设计权威)→
-`docs/failure-modes.md`(改 `wf/` 代码前必扫)→ 相关 `docs/history/`(历史归档,非现行规范)。
+`weft/kit/discipline.md`(六条纪律)→ `weft/seed/AGENTS.md`(文档路由)→ `README.md`(用法)→ `docs/design.md`(设计权威)→
+`docs/failure-modes.md`(改 `weft/` 代码前必扫)→ 相关 `docs/history/`(历史归档,非现行规范)。
 
 ## 文档职责(一类信息一个家)
-- `wf/kit/discipline.md` —— 六条纪律 + 脊椎。投影进 `.workflow/kit/`,会话开始时由 hook 注入。
-- `wf/kit/adr.md` —— ADR 判断标准与写法的唯一一处;grill、planner、holistic 引用它。
-- `wf/seed/AGENTS.md` —— 消费仓根指令模板;**文档路由 + 路径简写真源**。`weft init` 首次放到仓根。
+- `weft/kit/discipline.md` —— 六条纪律 + 脊椎。投影进 `.workflow/kit/`,会话开始时由 hook 注入。
+- `weft/kit/adr.md` —— ADR 判断标准与写法的唯一一处;grill、planner、holistic 引用它。
+- `weft/seed/AGENTS.md` —— 消费仓根指令模板;**文档路由 + 路径简写真源**。`weft init` 首次放到仓根。
 - `docs/design.md` —— 设计权威 / 蓝图(给人 / 维护者读)。**不投影进消费项目,agent 不引用**。
 - `README.md` / `README.en.md` —— 本仓结构与用法总览,中英两份同步。
-- `docs/failure-modes.md` —— 已知失效模式;改 `wf/` 代码前必扫。**维护者面向,不投影**。
+- `docs/failure-modes.md` —— 已知失效模式;改 `weft/` 代码前必扫。**维护者面向,不投影**。
 - `docs/history/` —— 已实施提案的证据与推理归档;**勿当现行规范**。
 - `docs/MAINTAINERS.md`(本文)—— 维护流程。
 
 ## 书写纪律(路径)
 - **消费仓运行时文档**(skills、seed/AGENTS):正文用 **AGENTS 文档路由** 里的简写;命令示例写 `weft` 命令与全路径。
-- **`wf/kit/` 投影纪律**:只引用安装后消费仓**真实存在**的路径(`.workflow/*`、`AGENTS.md` 等),不引用 `docs/`、`README.md` 等仅本仓有的文件。
+- **`weft/kit/` 投影纪律**:只引用安装后消费仓**真实存在**的路径(`.workflow/*`、`AGENTS.md` 等),不引用 `docs/`、`README.md` 等仅本仓有的文件。
 - **活跃文档不写具体消费仓名**;迁移故事只留 `docs/history/`。
 
 ## 写提示词(kit、seed 里给模型读的文字)
@@ -34,7 +34,7 @@
 - 改完整篇重读一遍,找重复、矛盾和可删的句子;提交说明里写明删掉或合并了哪些要求。
 
 ## 改机制的门禁
-1. 改 `wf/` 代码 → 提交前跑 `uv run --group dev pytest tests -q`,绿了再提交。测试用假 CLI(`tests/fake_cli.py`)替代各模型 CLI,其余走真实代码路径。动到进程、路径、编码或 hook 命令时,在 Windows 上也跑一遍。solo 私有仓,不上 CI。
+1. 改 `weft/` 代码 → 提交前跑 `uv run --group dev pytest tests -q`,绿了再提交。测试用假 CLI(`tests/fake_cli.py`)替代各模型 CLI,其余走真实代码路径。动到进程、路径、编码或 hook 命令时,在 Windows 上也跑一遍。solo 私有仓,不上 CI。
 2. 改外呼、越界检查或仓根定位前,先读 `docs/failure-modes.md` 对应条目。
 3. 新代码别写疤痕注释(纪律⑥):历史教训进 `docs/failure-modes.md`,代码里只留正面契约。
 4. 改了外呼参数时,各后端用真实 CLI 跑一次最小 `weft ask`,确认最终回复能提取;动到会话的,再跑一次 `--resume`。
