@@ -80,7 +80,7 @@ wf init --backends cc,codex           # entries for both Claude Code and Codex
 wf init --no-track                    # keep all workflow files out of version control
 ```
 
-`wf init` also registers two hooks for the chosen backends (Claude Code: `.claude/settings.local.json`; Codex: `.codex/hooks.json`). At session start, resume, and after compaction they inject the discipline file, the session UUID, and the path of the working notes (not their full text); on every prompt they inject the one-line reminder `WF_REMINDER` from `workflow.env`. Before first use in Codex, review and trust them under `/hooks`; the project must also be trusted.
+`wf init` also registers two hooks for the chosen backends (Claude Code: `.claude/settings.local.json`; Codex: `.codex/hooks.json`). At session start, resume, and after compaction they inject the discipline file, the session UUID, and the path of the working notes (not their full text); on every prompt they inject the one-line reminder `WF_REMINDER` from `workflow.env`. Before first use in Codex, review and trust them under `/hooks`; the project must also be trusted. Since 0.176, Codex gives the model only skill names by default, not their descriptions; to let it decide for itself when to use a skill, set `omit_skill_descriptions = false` under `[features]` in `~/.codex/config.toml`.
 
 Re-running `wf init` is how you upgrade; without options it keeps the mode and backends already installed. It overwrites `.workflow/kit/` and refreshes skill links and hook entries. ADRs, architecture, TODO, project skills, `workflow.env`, and an existing `AGENTS.md` are left alone.
 

@@ -119,7 +119,7 @@ def _parse(backend: str, events: list[dict], last_msg: Path) -> tuple[int, str]:
         text = "".join(b["text"] for b in last.get("content", []) if b["type"] == "text").strip()
         if last.get("stopReason") == "stop" and text:
             return 0, text
-        if last.get("stopReason") in ("error", "aborted", "length"):
+        if last.get("stopReason") in ("error", "length"):
             return 3, f"<<<AGENT-ERROR: {last.get('errorMessage') or last['stopReason']}>>>"
         return 4, ""
     if backend == "agy":
@@ -138,7 +138,7 @@ def _parse(backend: str, events: list[dict], last_msg: Path) -> tuple[int, str]:
 
 
 def _stop(proc: subprocess.Popen) -> None:
-    """结束外呼进程和它的全部子孙。有的 CLI 让执行的命令另起会话,不在外呼的进程组里,所以趁父子关系还在先列出来。"""
+    """结束外呼的进程组和此刻还能按父子关系找到的子孙。有的 CLI 让执行的命令另起会话,不在外呼的进程组里,所以趁父子关系还在先列出来。"""
     children: dict[int, list[int]] = {}
     for line in subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout.splitlines():
         pid, ppid = map(int, line.split())

@@ -80,7 +80,7 @@ wf init --backends cc,codex           # 同时给 Claude Code 和 Codex 建入�
 wf init --no-track                    # 工作流文件完全不进版本库
 ```
 
-`wf init` 还会给所选后端登记两条 hook（Claude Code 写进 `.claude/settings.local.json`，Codex 写进 `.codex/hooks.json`）：会话开始、恢复、压缩后注入 discipline、本会话 UUID 和工作笔记的位置（不贴笔记全文）；每轮提问时注入 `workflow.env` 里的一行提醒 `WF_REMINDER`。Codex 首次使用前要在 `/hooks` 里审阅并信任它们，项目也须是受信任项目。
+`wf init` 还会给所选后端登记两条 hook（Claude Code 写进 `.claude/settings.local.json`，Codex 写进 `.codex/hooks.json`）：会话开始、恢复、压缩后注入 discipline、本会话 UUID 和工作笔记的位置（不贴笔记全文）；每轮提问时注入 `workflow.env` 里的一行提醒 `WF_REMINDER`。Codex 首次使用前要在 `/hooks` 里审阅并信任它们，项目也须是受信任项目。Codex 0.176 起默认只把技能名给模型，不给简介；要让它自己判断何时用技能，在 `~/.codex/config.toml` 的 `[features]` 下加 `omit_skill_descriptions = false`。
 
 重跑 `wf init` 就是升级，不带选项时沿用已装的模式和后端：覆盖 `.workflow/kit/`、更新技能链接和 hook 条目；ADR、architecture、TODO、项目技能、`workflow.env` 和已有的 `AGENTS.md` 都不动。
 
