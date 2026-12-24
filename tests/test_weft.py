@@ -190,7 +190,7 @@ def test_init_projects_kit_entries_and_exclude(repo, capsys):
     assert main(["init", str(repo), "--backends", "cc,codex,cursor"]) == 0
     (repo / ".claude/skills/gone").symlink_to(Path("../../.workflow/kit/skills/gone"))  # kit 里已删掉的技能
     assert main(["init", str(repo), "--backends", "cc,codex,cursor"]) == 0
-    assert (repo / ".workflow/kit/skills/planner/SKILL.md").is_file()
+    assert (repo / ".workflow/kit/skills/lead/SKILL.md").is_file()
     assert (repo / ".workflow/workflow.env").is_file() and (repo / "AGENTS.md").is_file()
     claude = repo / ".claude/skills"
     assert not claude.is_symlink() and not (claude / "gone").is_symlink()
@@ -198,7 +198,7 @@ def test_init_projects_kit_entries_and_exclude(repo, capsys):
     assert (claude / "holistic/SKILL.md").is_file()
     agents = repo / ".agents/skills"
     assert (agents / "mine/SKILL.md").read_text(encoding="utf-8") == "项目技能\n"
-    assert not (agents / "grill").is_symlink() and (agents / "planner/SKILL.md").is_file()
+    assert not (agents / "grill").is_symlink() and (agents / "lead/SKILL.md").is_file()
     for entry in (claude, agents):
         assert Path(os.readlink(entry / "eval-run")).as_posix() == "../../.workflow/skills/eval-run"
         assert (entry / "eval-run/SKILL.md").read_text(encoding="utf-8") == "评测技能\n"
@@ -354,7 +354,7 @@ def test_init_in_a_linked_worktree(repo, tmp_path):
     assert main(["init", str(tree), "--no-track", "--backends", "cc,codex"]) == 0
     assert main(["init", str(tree)]) == 0  # 裸跑沿用已装的模式与后端
     status = subprocess.run(["git", "status", "--porcelain"], cwd=tree, capture_output=True, encoding="utf-8").stdout
-    assert status == "" and (tree / ".agents/skills/planner/SKILL.md").is_file()
+    assert status == "" and (tree / ".agents/skills/lead/SKILL.md").is_file()
 
 
 def _output(capsys) -> tuple[Path, str]:

@@ -42,7 +42,7 @@ description: 和用户把一个设计、方案或决定问清楚再定下来：�
 用户逐条答过的决定就是定了，不再整体确认一遍。没有待定问题时直接落到它该在的地方，并在同一条消息里简述共同的理解（目标、定下的决定、依据、未验证部分），用户发现理解有偏差时再改：
 
 - 符合 ADR 标准的长期决定，按 `.workflow/kit/adr.md` 著作或并入 ADR，独立审查后请用户确认一次即定稿；
-- 计划与下一步进 TODO；要施工的交 `/planner` 写 brief；
+- 计划与下一步进 TODO；要施工的交 `/lead` 写 brief；
 - 项目事实补进对应项目文档。
 
-设计面大、事后难改的方案，请用户拍板前先交 `weft review` 审一次（做法见 `.workflow/kit/skills/planner/SKILL.md`「独立审查」），brief 附 `intent.md`；涉及改设计的意见由用户定。
+设计面大、事后难改的方案，请用户拍板前先交 `weft review` 审一次（做法见 `.workflow/kit/skills/lead/SKILL.md`「独立审查」），brief 附 `intent.md`；涉及改设计的意见由用户定。

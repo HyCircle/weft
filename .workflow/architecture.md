@@ -19,8 +19,8 @@
 ## 工作闭环
 
 ```text
-grill      查清事实 → 逐轮编号提问、各附推荐 → ADR / TODO / 交 planner
-planner    读目标和实况 → 自做或写 brief 派单 → 核实 → 需要时独立审查 → 把结果和逐条审查处理一起交用户
+grill      查清事实 → 逐轮编号提问、各附推荐 → ADR / TODO / 交 lead
+lead       读目标和实况 → 自做或写 brief 派单 → 核实 → 需要时独立审查 → 把结果和逐条审查处理一起交用户
 finishing  写归档(学到的记成候选)→ 更新 TODO → 交棒
 cleaning   (按需)取舍多个会话的候选 → 技能、约定与 TODO → 全仓巡检 → 旧临时文件
 holistic   (按需)通读 architecture、ADR 与关键代码 → 整体方案 → 确认后执行

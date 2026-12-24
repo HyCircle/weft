@@ -39,4 +39,4 @@ description: 整体审：通读 architecture、全部 ADR 与关键代码，找�
 
 ## 执行
 
-按用户确认的范围执行。ADR 原地修改或删除，改写与新建按 `.workflow/kit/adr.md`；删除时清掉对应的 `ADR-NNNN` 引用；architecture 同步为整理后的全局现状；代码改动跑测试并验证实际入口。代码改动量大时交 `/planner` 安排。汇报写明验证到什么程度，列出未执行的方案项。
+按用户确认的范围执行。ADR 原地修改或删除，改写与新建按 `.workflow/kit/adr.md`；删除时清掉对应的 `ADR-NNNN` 引用；architecture 同步为整理后的全局现状；代码改动跑测试并验证实际入口。代码改动量大时交 `/lead` 安排。汇报写明验证到什么程度，列出未执行的方案项。

@@ -43,12 +43,12 @@ Then do three things:
 
 ## Using it
 
-In Claude Code, call a skill as a slash command, such as `/planner`. In Codex, write `$planner` or pick it from `/skills`. Day to day you only need the first three:
+In Claude Code, call a skill as a slash command, such as `/lead`. In Codex, write `$lead` or pick it from `/skills`. Day to day you only need the first three:
 
 | Skill | When to use it |
 |---|---|
 | `/grill` | Something has to be decided: an approach, a trade-off, a design. It checks the facts first, then lists numbered questions, each with a recommendation, so you can just answer "agree". Writes no code |
-| `/planner` | Something has to be done. It does the work or hands it off, verifies it, has it reviewed when that is called for, and comes back to you with the result |
+| `/lead` | Something has to be done. It does the work or hands it off, verifies it, has it reviewed when that is called for, and comes back to you with the result |
 | `/finishing` | The session is ending. Writes the archive, updates the TODO, and gives you an opening prompt for next time |
 | `/cleaning` | About 10 archives have piled up, or the docs are out of date. Tidies docs and skills and deletes session directories and run records that are no longer needed |
 | `/holistic` | The project has grown complex. A strong model reads the whole design and the key code to find what can be merged or deleted |
@@ -57,11 +57,11 @@ A typical round:
 
 ```text
 /grill How should we do caching?               → you settle it together, recorded as ADR-0001
-/planner Implement the cache as in ADR-0001    → work, tests, a review if needed; you decide whether to commit
+/lead Implement the cache as in ADR-0001    → work, tests, a review if needed; you decide whether to commit
 /finishing                                     → archive, and an opening prompt for next time
 ```
 
-For small changes go straight to `/planner`, or just talk as usual. The agent commits only when you agree. If a problem is still there after two rounds of fixes, it stops and explains instead of carrying on.
+For small changes go straight to `/lead`, or just talk as usual. The agent commits only when you agree. If a problem is still there after two rounds of fixes, it stops and explains instead of carrying on.
 
 ## Commands
 
@@ -76,7 +76,7 @@ weft log <run>                    # see how far a run has got
 weft init                         # install into or upgrade the current project
 ```
 
-- **A brief** is a file that states the goal, the basis and limits, and the evidence you want. Say who will use the result and when: the reviewer uses that to decide which problems are worth reporting. [Template (Chinese)](weft/kit/skills/planner/WO-TEMPLATE.md)
+- **A brief** is a file that states the goal, the basis and limits, and the evidence you want. Say who will use the result and when: the reviewer uses that to decide which problems are worth reporting. [Template (Chinese)](weft/kit/skills/lead/WO-TEMPLATE.md)
 - **To continue an earlier session** for rework, a second review, or a follow-up question: `weft review --resume <run> <note-file>`, and likewise for `run` and `ask`. It works even if the run was stopped midway, and keeps the same model.
 - **To switch the model for one call:** `--model tool/model`.
 - **Time limits:** an hour per call and 10 minutes for the tests; after that the process and its children are ended.

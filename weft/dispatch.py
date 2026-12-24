@@ -82,7 +82,7 @@ class Run:
         """新会话附 discipline 与开场白;续接的会话里已经有了,只发续接说明。ask 只在开头加一句只读。"""
         prompt = f"只读：不改动仓库里的文件。\n\n{self.brief}"
         if role != "ask":
-            text = (KIT / f"skills/planner/{role}-{'resume' if resume else 'preamble'}.md").read_text(encoding="utf-8")
+            text = (KIT / f"skills/lead/{role}-{'resume' if resume else 'preamble'}.md").read_text(encoding="utf-8")
             prompt = text.replace("__TEST_CMD__", self.cfg.get("WF_TEST_CMD") or "(未配置)") + self.brief
             if not resume:
                 prompt = f"{(KIT / 'discipline.md').read_text(encoding='utf-8')}\n\n{prompt}"
