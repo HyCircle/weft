@@ -30,10 +30,8 @@ def _skills_entry(root: Path, dirname: str) -> None:
     sources = {"../../.workflow/kit/skills": root / ".workflow/kit/skills",
                "../../.workflow/skills": root / ".workflow/skills"}
     if entry.is_symlink():
-        if _target(entry) != "../.workflow/kit/skills":
-            print(f"⚠ {entry} 是指向别处的软链,未改动;需要时改为目录,再重跑 weft init")
-            return
-        entry.unlink()
+        print(f"⚠ {entry} 是软链,未改动;需要时改为目录,再重跑 weft init")
+        return
     entry.mkdir(parents=True, exist_ok=True)
     for link in entry.iterdir():
         if link.is_symlink() and _target(link).startswith(tuple(f"{s}/" for s in sources)) and not link.exists():
@@ -59,12 +57,12 @@ def _command(exe: str, arg: str, codex: bool) -> str:
 
 
 def _ours(command: str, arg: str) -> bool:
-    """是不是本工具登记的条目;0.6 及更早的命令名是 wf。"""
+    """是不是本工具登记的条目。"""
     try:
         words = shlex.split(command.removeprefix("& "))
     except ValueError:
         return False
-    return len(words) == 3 and Path(words[0]).stem in ("weft", "wf") and words[1:] == ["hook", arg]
+    return len(words) == 3 and Path(words[0]).stem == "weft" and words[1:] == ["hook", arg]
 
 
 def _hooks(root: Path, rel: str, exe: str, codex: bool) -> None:
@@ -138,13 +136,11 @@ def installed_track(root: Path) -> bool:
 
 
 def installed_backends(root: Path) -> list[str]:
-    """重跑沿用忽略块里记下的后端;0.3 及更早的块没有记录,按其中的入口目录推断。没装过时为 cc。"""
-    block = _block(root)
-    for line in block:
+    """重跑沿用忽略块里记下的后端。没装过时为 cc。"""
+    for line in _block(root):
         if line.startswith(BACKENDS):
             return [b for b in line[len(BACKENDS):].split(",") if b]
-    dirs = {"cc": "/.claude/", "codex": "/.agents/", "cursor": "/.cursor/"}
-    return [b for b, d in dirs.items() if d in block] or ["cc"]
+    return ["cc"]
 
 
 def init(root: Path, track: bool, backends: list[str]) -> int:

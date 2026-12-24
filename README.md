@@ -121,8 +121,6 @@ uv tool upgrade weft      # 然后在每个项目里重跑 weft init
 
 `weft init` 沿用上次的选项，只更新 `.workflow/kit/`、软链和 hook，不动你写的文件。Codex 可能要重新信任 hook。hook 配置文件如果已提交进 git，`weft init` 不会改它，会把要手动加的命令打印出来。
 
-**从 0.6 及更早升级**：那时包名叫 `ai-workflow`，命令叫 `wf`。装好 weft，在每个项目重跑 `weft init`，再运行 `uv tool uninstall ai-workflow`。`AGENTS.md` 里写到的 `wf` 命令要自己改，`WF_` 开头的配置不变。
-
 **从项目里卸载**：没有专门的命令。删掉 `.workflow/kit/`、`.claude/skills` 和 `.agents/skills` 里指向 `.workflow` 的软链、`.claude/settings.local.json` 和 `.codex/hooks.json` 里的 `weft hook` 条目，以及 `.git/info/exclude` 里 `ai-workflow BEGIN` 到 `END` 的部分。`.workflow/` 里其余的是你的 ADR、TODO、项目技能和归档，不要了再删。
 
 ## 参与开发

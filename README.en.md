@@ -121,8 +121,6 @@ uv tool upgrade weft      # then run weft init again in every project
 
 `weft init` keeps the options you chose before. It updates only `.workflow/kit/`, the symlinks, and the hooks, and leaves the files you wrote alone. Codex may ask you to trust the hooks again. If a hook settings file is committed to git, `weft init` leaves it alone and prints the commands to add by hand.
 
-**Upgrading from 0.6 or earlier:** the package was called `ai-workflow` and the command `wf`. Install weft, run `weft init` again in every project, then run `uv tool uninstall ai-workflow`. Change any `wf` commands in `AGENTS.md` yourself; settings that start with `WF_` keep their names.
-
 **Removing it from a project:** there is no command for this. Delete `.workflow/kit/`, the symlinks into `.workflow` from `.claude/skills` and `.agents/skills`, the `weft hook` entries in `.claude/settings.local.json` and `.codex/hooks.json`, and the part of `.git/info/exclude` from `ai-workflow BEGIN` to `END`. The rest of `.workflow/` is your own ADRs, TODO, project skills, and archives; delete it only if you no longer need it.
 
 ## Development

@@ -183,7 +183,6 @@ def test_init_projects_kit_entries_and_exclude(repo, capsys):
     (repo / ".agents/skills/mine/SKILL.md").write_text("项目技能\n", encoding="utf-8")
     (repo / ".agents/skills/grill").mkdir()  # 与 kit 技能同名
     (repo / ".claude").mkdir()
-    (repo / ".claude/skills").symlink_to(Path("../.workflow/kit/skills"))  # 旧版整目录入口
     (repo / ".claude/settings.local.json").write_text(json.dumps(
         {"permissions": {"allow": ["Bash(ls)"]}, "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "other"}]}]}}), encoding="utf-8")
     (repo / ".workflow/skills/eval-run").mkdir(parents=True)  # 项目技能
@@ -299,7 +298,7 @@ def test_hook_registration_keeps_other_hooks_and_runs_in_the_hosts_shell(repo, t
     path = repo / "settings.json"
     other = {"type": "command", "command": "project-tool hook session-start"}
     path.write_text(json.dumps({"hooks": {"SessionStart": [
-        {"matcher": "resume", "hooks": [other, {"type": "command", "command": "/old/bin/wf hook session-start"}]}]}}), encoding="utf-8")
+        {"matcher": "resume", "hooks": [other, {"type": "command", "command": "/old/bin/weft hook session-start"}]}]}}), encoding="utf-8")
     exe = tmp_path / ("my tools/weft.cmd" if os.name == "nt" else "my tools/weft")  # 安装路径带空格
     exe.parent.mkdir()
     exe.write_text("@echo %*\n" if os.name == "nt" else '#!/bin/sh\necho "$@"\n', encoding="utf-8")
@@ -313,7 +312,7 @@ def test_hook_registration_keeps_other_hooks_and_runs_in_the_hosts_shell(repo, t
     _hooks(repo, "settings.json", exe.as_posix(), codex=codex)
     assert json.loads(path.read_text(encoding="utf-8"))["hooks"]["UserPromptSubmit"][1] == {"hooks": [later]}
     groups = json.loads(path.read_text(encoding="utf-8"))["hooks"]["SessionStart"]
-    # 原位替换:旧命令名的条目留在原来的位置,其他条目位置不变
+    # 原位替换:旧路径的条目留在原来的位置,其他条目位置不变
     assert groups[0]["matcher"] == "resume" and groups[0]["hooks"][0] == other and len(groups) == 1
     if os.name != "nt":
         shell = ["bash", "-c"]
@@ -356,13 +355,6 @@ def test_init_in_a_linked_worktree(repo, tmp_path):
     assert main(["init", str(tree)]) == 0  # 裸跑沿用已装的模式与后端
     status = subprocess.run(["git", "status", "--porcelain"], cwd=tree, capture_output=True, encoding="utf-8").stdout
     assert status == "" and (tree / ".agents/skills/planner/SKILL.md").is_file()
-
-
-def test_backends_inferred_from_legacy_block(repo):
-    from weft.install import installed_backends, installed_track
-    (repo / ".git/info/exclude").write_text(
-        "# —— ai-workflow BEGIN(旧版)——\n/.workflow/\n/AGENTS.md\n/.claude/\n/.agents/\n# —— ai-workflow END ——\n", encoding="utf-8")
-    assert installed_backends(repo) == ["cc", "codex"] and installed_track(repo) is False
 
 
 def _output(capsys) -> tuple[Path, str]:
