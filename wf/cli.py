@@ -121,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     run = Run(root, a.brief, cfg)
     if role == "worker":
         run.work(model, session)
-        if a.review:
+        if a.review and not run.failed:  # worker 没做完时,测试和审查只会对着半成品
             run.test()
             run.review(_model(a.review, cfg))
     elif role == "review":

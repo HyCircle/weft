@@ -136,9 +136,11 @@ def test_run_with_review_reports_overreach_and_tests(fake, repo, monkeypatch, ca
 def test_run_failure_exit_code_and_review_only(fake, repo, monkeypatch, capsys):
     brief = _setup_workflow(repo, "true")
     monkeypatch.setenv("FAKE_MODE", "error")
-    assert main(["run", str(brief)]) == 2
+    assert main(["run", str(brief), "--review"]) == 2
     monkeypatch.delenv("FAKE_MODE")
-    assert "AGENT-ERROR: boom" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "AGENT-ERROR: boom" in out and "独立审查" not in out
+    assert not list((repo / ".workflow/scratchpad/runs").glob("*/review*"))
     assert main(["review", str(brief), "--model", "codex/x"]) == 0
     out = capsys.readouterr().out
     assert out.splitlines()[1:] == ["", "OK"]  # 只有 run 目录名和回复
