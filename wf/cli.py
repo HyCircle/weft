@@ -1,4 +1,4 @@
-"""wf 命令入口:init / add / ask / run / review / log / hook。"""
+"""weft 命令入口:init / add / ask / run / review / log / hook。"""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ ROLES = {"worker": "WF_WORKER_MODEL", "review": "WF_REVIEW_MODEL"}
 
 
 def _root(start: Path) -> Path:
-    p = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start, capture_output=True, text=True)
+    p = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=start, capture_output=True, encoding="utf-8")
     if p.returncode != 0:
         sys.exit(f"✗ {start} 不在 git 仓库内")
     return Path(p.stdout.strip())
@@ -46,8 +46,8 @@ def _model(spec: str, cfg: dict[str, str]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="wf", description="ai-workflow 命令行工具")
-    ap.add_argument("--version", action="version", version=f"wf {version('ai-workflow')}")
+    ap = argparse.ArgumentParser(prog="weft", description="ai-workflow 命令行工具")
+    ap.add_argument("--version", action="version", version=f"weft {version('ai-workflow')}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("init", help="安装或升级到目标 git 仓")
@@ -129,3 +129,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         run.ask(model, session)
     return run.finish()
+
+
+def entry() -> int:
+    """命令行入口。输入输出固定用 UTF-8:Windows 接到管道时默认是本地编码,写不出「✓」,也读错 hook 传来的中文。"""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
+    return main()

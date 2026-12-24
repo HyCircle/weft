@@ -14,9 +14,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import psutil
+
 TIMEOUT_RC = 124
 BACKENDS = ("cursor", "codex", "claude", "pi", "agy")
-CHILD_ENV = "WF_CHILD"  # 外呼的进程带上它,wf hook 看到就不注入给负责人用的上下文
+CHILD_ENV = "WF_CHILD"  # 外呼的进程带上它,weft hook 看到就不注入给负责人用的上下文
 
 
 def split_spec(spec: str) -> tuple[str, str]:
@@ -138,22 +140,34 @@ def _parse(backend: str, events: list[dict], last_msg: Path) -> tuple[int, str]:
 
 
 def _stop(proc: subprocess.Popen) -> None:
-    """结束外呼的进程组和此刻还能按父子关系找到的子孙。有的 CLI 让执行的命令另起会话,不在外呼的进程组里,所以趁父子关系还在先列出来。"""
-    children: dict[int, list[int]] = {}
-    for line in subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout.splitlines():
-        pid, ppid = map(int, line.split())
-        children.setdefault(ppid, []).append(pid)
-    tree = [proc.pid]
-    for pid in tree:
-        tree += children.get(pid, [])
-    for sig in (signal.SIGTERM, signal.SIGKILL):
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(proc.pid, sig)
-        for pid in tree[1:]:
+    """结束命令和此刻还能按父子关系找到的子孙。有的 CLI 让执行的命令另起会话,不在同一个进程组里,所以趁父子关系还在先列出来。"""
+    try:
+        top = psutil.Process(proc.pid)
+        tree = [top, *top.children(recursive=True)]
+    except psutil.NoSuchProcess:
+        tree = []
+    for force in (False, True):
+        if os.name == "posix":  # 父进程已退出、仍留在进程组里的也一起结束
             with contextlib.suppress(ProcessLookupError):
-                os.kill(pid, sig)
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            proc.wait(timeout=5)
+                os.killpg(proc.pid, signal.SIGKILL if force else signal.SIGTERM)
+        for p in tree:
+            with contextlib.suppress(psutil.NoSuchProcess):
+                p.kill() if force else p.terminate()
+        psutil.wait_procs(tree, timeout=5)
+    proc.wait()
+
+
+def run_logged(cmd: list[str] | str, *, log: Path, cwd: Path, timeout: int, **popen) -> int | None:
+    """跑一条命令,输出实时写进日志,返回退出码;超时为 None。超时或 weft 自己被终止时,连同它派生的进程一起结束。"""
+    with open(log, "wb") as out:
+        proc = subprocess.Popen(cmd, cwd=cwd, stdout=out, stderr=subprocess.STDOUT, start_new_session=True, **popen)
+        try:
+            return proc.wait(timeout=timeout or None)
+        except subprocess.TimeoutExpired:
+            return None
+        finally:
+            if proc.poll() is None:
+                _stop(proc)
 
 
 def call(spec: str, prompt: str, *, log: Path, cwd: Path, timeout: int = 0, write: bool = False,
@@ -165,29 +179,21 @@ def call(spec: str, prompt: str, *, log: Path, cwd: Path, timeout: int = 0, writ
     log.parent.mkdir(parents=True, exist_ok=True)
     last_msg = log.with_suffix(".last.txt")
     argv, stdin_text = _argv(backend, model, prompt, write, last_msg, resume)
-    if not shutil.which(argv[0]):
+    if not (exe := shutil.which(argv[0])):
         return 3, f"<<<AGENT-ERROR: 找不到 {argv[0]}>>>"
+    argv[0] = exe
 
-    with tempfile.TemporaryFile() as stdin, open(log, "wb") as out:
+    with tempfile.TemporaryFile() as stdin:
         stdin.write(stdin_text.encode("utf-8"))
         stdin.seek(0)
-        proc = subprocess.Popen(argv, cwd=cwd, stdin=stdin, stdout=out,
-                                stderr=subprocess.STDOUT, start_new_session=True, env={**os.environ, CHILD_ENV: "1"})
-        timed_out = False
-        try:
-            proc.wait(timeout=timeout or None)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-        finally:  # 超时或 wf 自己被终止时,连同它派生的进程一起结束
-            if proc.poll() is None:
-                _stop(proc)
+        code = run_logged(argv, log=log, cwd=cwd, timeout=timeout, stdin=stdin, env={**os.environ, CHILD_ENV: "1"})
 
     events = read_events(log)
-    rc, text = (TIMEOUT_RC, f"<<<AGENT-TIMEOUT: {timeout} 秒>>>") if timed_out else _parse(backend, events, last_msg)
+    rc, text = (TIMEOUT_RC, f"<<<AGENT-TIMEOUT: {timeout} 秒>>>") if code is None else _parse(backend, events, last_msg)
     last_msg.unlink(missing_ok=True)
     if rc == 4:
         tail = log.read_text(encoding="utf-8", errors="replace")[-3000:]
-        text = f"<<<AGENT-NO-RESULT: 进程退出码 {proc.returncode},未拿到最终回复。日志尾部:>>>\n{tail}"
+        text = f"<<<AGENT-NO-RESULT: 进程退出码 {code},未拿到最终回复。日志尾部:>>>\n{tail}"
     if rc != 0 and (steps := last_steps(events, 5)):
         text += f"\n最后几个动作:\n{steps}"
     return rc, text

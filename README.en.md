@@ -4,7 +4,7 @@ English | [中文](README.md)
 
 A **semi-automated multi-agent development workflow** you can install into any git project. The agent you are chatting with (Claude Code, Codex, or Cursor) acts as the *owner*. When it pays off, it hands implementation to cheaper external models and sends the result to a model from another family for independent review. Long-lived design goes into ADRs, each session is archived by the agent that did the work, and lessons for recurring kinds of tasks become project skills.
 
-This repository is the **single source** of the workflow. It installs as a command-line tool, `wf`, and `wf init` sets it up in the project you want to work on.
+This repository is the **single source** of the workflow. It installs as a command-line tool, `weft`, and `weft init` sets it up in the project you want to work on.
 
 ---
 
@@ -14,7 +14,7 @@ This repository is the **single source** of the workflow. It installs as a comma
 - **No model grades its own work.** Reviews go by default to a different model family from the one that did the work: for example, Grok writes and GPT reviews.
 - **Context on demand.** The root instructions in `AGENTS.md` are a router that says what to read when; agents don't preload the whole doc set. The discipline file, the session UUID, and where the working notes are are injected by hooks at session start and after compaction, so nothing depends on the agent remembering to read them.
 - **Design stays coherent.** ADRs are one per topic and record the current design as a slow-changing layer that can still be revised. When the project grows complex, `/holistic` reviews the whole design and merges or removes what's redundant.
-- **Another model checks it before you do.** Changes to behavior, experimental claims, plans that would be costly to get wrong, and documents about to be finalized all go through one independent `wf review` before they reach you. The owner settles each finding and sends it along with the result, so you don't have to remember to ask for a review.
+- **Another model checks it before you do.** Changes to behavior, experimental claims, plans that would be costly to get wrong, and documents about to be finalized all go through one independent `weft review` before they reach you. The owner settles each finding and sends it along with the result, so you don't have to remember to ask for a review.
 - **Lessons have a home.** What a session learns is sorted by kind: practices for recurring tasks go into project skills, this project's collaboration requirements into `AGENTS.md`, your cross-project personal preferences into each agent's user-level preferences file, project facts into project docs. Project knowledge lives in the repo, where every agent can read it.
 
 ## Core concepts
@@ -24,12 +24,12 @@ This repository is the **single source** of the workflow. It installs as a comma
 | Command | Role | What it does |
 |---|---|---|
 | `/grill` | Settle it with you | For anything you have to decide (system design, trade-offs, document structure): records your intent and your own words, checks every fact it can itself, then each round lists the open questions, numbered, each with a recommended answer, so "agree" accepts it. When nothing is open, the result goes into an ADR, TODO, or a brief. No code. |
-| `/planner` | Owner | Owns the outcome of the task. Reads the current state and weighs uncertainty, risk, and whether delegating pays off. Then either does the work itself or writes a short brief and dispatches it. Finally it verifies the result and decides whether the task is done. Keeps working notes as it goes, and runs `wf review` before handing you a change or a conclusion. |
+| `/planner` | Owner | Owns the outcome of the task. Reads the current state and weighs uncertainty, risk, and whether delegating pays off. Then either does the work itself or writes a short brief and dispatches it. Finally it verifies the result and decides whether the task is done. Keeps working notes as it goes, and runs `weft review` before handing you a change or a conclusion. |
 | `/finishing` | Wrap-up | The agent that did the work writes a session archive (the user's own words, decisions and reasons, verified vs. unverified conclusions, open items, where the lessons belong), rewrites the relevant TODO items, and replies with a handoff, an opening prompt, and how many archives await cleanup. It leaves slow-changing documents such as skills and conventions alone. |
 | `/cleaning` | Cleanup | Run on demand (at around 10 pending archives, or when docs look stale). Weighs the candidates of several sessions together and updates project skills and collaboration conventions mainly by rewriting and merging; checks that recent changes landed; tidies TODO item by item; sweeps everything inside the project's writable scope; prunes bulky old scratch (archives, notes, and other text are all kept). Fixes backed by evidence are applied directly; judgment calls go into one list for you to confirm. |
 | `/holistic` | Overall review | Run on a strong model when the project grows complex or a major phase ends. Reads architecture, every ADR, and the key code; finds cross-ADR conflicts, overlap, seam bugs, and needless complexity; proposes an overall plan to merge, delete, and simplify, then executes what you confirm. |
 
-Two more roles are called by `wf`. You don't talk to them directly:
+Two more roles are called by `weft`. You don't talk to them directly:
 
 - **worker**: a model in an external CLI (`cursor-agent`, `codex`, `claude`, `pi`, or `agy`). It edits code in the current working tree according to the brief, never commits, and its final reply is its report.
 - **reviewer**: a read-only external model. It reviews whatever the brief names (changes, existing code, a plan, conclusions, or a document), judges whether it can be relied on for the purpose the brief states, and lists problems.
@@ -44,7 +44,7 @@ Two more roles are called by `wf`. You don't talk to them directly:
 | `.workflow/decisions/NNNN-slug.md` | ADRs: the current design, one per topic. When the design changes, edit the text; when it changes wholesale, rewrite the ADR. | Yes, in track mode |
 | `.workflow/architecture.md` | Global map of the current system. When it conflicts with an ADR, the ADR wins. | Yes, in track mode |
 | `.workflow/TODO.md` | Next steps, things waiting on others, and known issues. At most two lines per item, no progress notes; deleted when done. | Yes, in track mode |
-| `.workflow/skills/<name>/` | Project skills per task type: steps, pitfalls, verification checklist. `wf init` links them into each agent's skill entry; listed in `AGENTS.md` | Yes, in track mode |
+| `.workflow/skills/<name>/` | Project skills per task type: steps, pitfalls, verification checklist. `weft init` links them into each agent's skill entry; listed in `AGENTS.md` | Yes, in track mode |
 | `.workflow/scratchpad/` | Session directories (`<session-UUID>/`, with working notes and briefs), run outputs, and other temporary files | No |
 | `.workflow/scratchpad/_archive/` | Session archives written by finishing, kept long-term on this machine; cleanup never deletes them | No |
 
@@ -54,58 +54,67 @@ Two more roles are called by `wf`. You don't talk to them directly:
 
 | Dependency | Used for |
 |---|---|
-| Linux, macOS, or WSL; git | Runtime environment |
-| [uv](https://docs.astral.sh/uv/) (or pipx), Python 3.10+ | Installing `wf`; `wf` uses only the standard library |
+| Linux, macOS, or Windows; git | Runtime environment; see below for Windows |
+| [uv](https://docs.astral.sh/uv/) (or pipx), Python 3.10+ | Installing `weft` |
 | At least one main agent: Claude Code / Codex / Cursor | Running the `/grill`, `/planner`, … skills |
 | Dispatch CLIs: any of `cursor-agent`, `codex`, `claude`, `pi`, `agy`, logged in | Calling workers and reviewers |
 
 > If you don't dispatch work or run reviews, you can skip the dispatch CLIs.
 
+**Native Windows**:
+
+- Turn on Developer Mode in the system settings first; the skill symlinks can't be created without it. Use Git for Windows: Claude Code runs hooks in the bash that comes with it.
+- Calls have been tested with the real `claude`, `codex`, and `agy`; `pi` only with a fake CLI; `cursor-agent` is not supported. The default worker model is a cursor one, so change it in `workflow.env`.
+- Use a project directory from either Windows or WSL, not both; clone it twice if you need both. The hooks contain paths of one system, and each side would overwrite the other's.
+- When Claude Code or Codex stops a background `weft`, the call it made ends too. If you stop it by hand, use `taskkill /T`: ending only `weft.exe` leaves the model running.
+
 ---
 
 ## Quick start
 
-### 1. Install `wf` and set up your project
+### 1. Install `weft` and set up your project
 
 ```bash
-uv tool install git+<this-repo-url>   # installs the wf command; upgrade with: uv tool upgrade ai-workflow
+uv tool install git+<this-repo-url>   # installs the weft command; upgrade with: uv tool upgrade ai-workflow
 cd /path/to/your-project
-wf init                               # track mode, Claude Code entry only, by default
+weft init                               # track mode, Claude Code entry only, by default
 ```
 
 Common options:
 
 ```bash
-wf init --backends cc,codex           # entries for both Claude Code and Codex
-wf init --no-track                    # keep all workflow files out of version control
+weft init --backends cc,codex           # entries for both Claude Code and Codex
+weft init --no-track                    # keep all workflow files out of version control
 ```
 
-`wf init` also registers two hooks for the chosen backends (Claude Code: `.claude/settings.local.json`; Codex: `.codex/hooks.json`). At session start, resume, and after compaction they inject the discipline file, the session UUID, and the path of the working notes (not their full text); on every prompt they inject the one-line reminder `WF_REMINDER` from `workflow.env`. Before first use in Codex, review and trust them under `/hooks`; the project must also be trusted. Since 0.176, Codex gives the model only skill names by default, not their descriptions; to let it decide for itself when to use a skill, set `omit_skill_descriptions = false` under `[features]` in `~/.codex/config.toml`.
+`weft init` also registers two hooks for the chosen backends (Claude Code: `.claude/settings.local.json`; Codex: `.codex/hooks.json`). At session start, resume, and after compaction they inject the discipline file, the session UUID, and the path of the working notes (not their full text); on every prompt they inject the one-line reminder `WF_REMINDER` from `workflow.env`. Before first use in Codex, review and trust them under `/hooks`; the project must also be trusted. Since 0.176, Codex gives the model only skill names by default, not their descriptions; to let it decide for itself when to use a skill, set `omit_skill_descriptions = false` under `[features]` in `~/.codex/config.toml`.
 
-Re-running `wf init` is how you upgrade; without options it keeps the mode and backends already installed. It overwrites `.workflow/kit/` and refreshes skill links and hook entries. ADRs, architecture, TODO, project skills, `workflow.env`, and an existing `AGENTS.md` are left alone.
+Re-running `weft init` is how you upgrade; without options it keeps the mode and backends already installed. It overwrites `.workflow/kit/` and refreshes skill links and hook entries. ADRs, architecture, TODO, project skills, `workflow.env`, and an existing `AGENTS.md` are left alone.
 
-Upgrading from 0.3: models are now two tiers. Remove `WF_REVIEW_MODEL_STRONG` from `workflow.env` and change the model tiers in the project tool conventions of `AGENTS.md` to `worker` / `review` (or just delete the `strong` line). The next `/cleaning` proposes moving old playbooks in `.workflow/patterns/` to project skills.
+Upgrading from 0.6 or earlier: the command is now `weft` instead of `wf`. Installing the new version removes the old command, so re-run `weft init` in every project, or its hooks still point at the old one; change any `wf` commands in `AGENTS.md` yourself. Settings that start with `WF_` keep their names.
+
+Upgrading from 0.3, in addition: models are now two tiers. Remove `WF_REVIEW_MODEL_STRONG` from `workflow.env` and change the model tiers in the project tool conventions of `AGENTS.md` to `worker` / `review` (or just delete the `strong` line). The next `/cleaning` proposes moving old playbooks in `.workflow/patterns/` to project skills.
 
 **Optional tools** live in repositories of their own and also work without this workflow. Install them once per machine, not per project:
 
 ```bash
-wf add                                # list the optional tools
-wf add doc-review                     # install the command and link its skill for Claude Code and Codex; re-run to update
+weft add                                # list the optional tools
+weft add doc-review                     # install the command and link its skill for Claude Code and Codex; re-run to update
 ```
 
 ### 2. Fill in local config
 
-The first `wf init` creates `.workflow/workflow.env`. Edit it for your project:
+The first `weft init` creates `.workflow/workflow.env`. Edit it for your project:
 
 ```bash
-WF_TEST_CMD="uv run pytest"                      # how wf run --review runs tests, e.g. "npm test", "go test ./..."
+WF_TEST_CMD="uv run pytest"                      # how weft run --review runs tests, e.g. "npm test", "go test ./..."
 
 # Dispatch models, written as "backend/model". Backend is cursor | codex | claude | pi | agy; cursor if omitted.
 WF_WORKER_MODEL="cursor/grok-4.7-high"           # implementation
 WF_REVIEW_MODEL="codex/gpt-6.2-sol"              # independent reviews: a different family from the worker
 ```
 
-The prefix names **which CLI makes the call**, not which company the model comes from. `pi` model names include the provider, as in `pi/deepseek/deepseek-flash`; `agy` is the Antigravity CLI, as in `agy/gemini-helium-high` (list names with `pi --list-models` and `agy models`). The reviewer must be from a different model family than the worker. In `wf` commands, `worker` and `review` refer to these two settings.
+The prefix names **which CLI makes the call**, not which company the model comes from. `pi` model names include the provider, as in `pi/deepseek/deepseek-flash`; `agy` is the Antigravity CLI, as in `agy/gemini-helium-high` (list names with `pi --list-models` and `agy models`). The reviewer must be from a different model family than the worker. In `weft` commands, `worker` and `review` refer to these two settings.
 
 ### 3. Add project info
 
@@ -134,7 +143,7 @@ grill      record intent → check facts → numbered questions with recommendat
            → write or merge ADR (independent review before freezing) / TODO / hand to planner
 planner    read goal and current state → triage → do it yourself OR write a brief and dispatch (keeping working notes)
            → read results, verify the key call paths → rule → rework if needed
-           → wf review before handing over a change or conclusion → settled findings sent with the result
+           → weft review before handing over a change or conclusion → settled findings sent with the result
 worker     implement within the brief's goal and boundaries; report results, deviations, contradictions
 reviewer   read-only review of whatever the brief names; list of problems
 finishing  write archive (lessons recorded as candidates) → rewrite TODO items → hand off
@@ -159,20 +168,20 @@ Basis and boundaries: ADR-0003; only touch src/cache/, leave the public interfac
 Deliverables and evidence: unit tests for expiry and fall-through; a log excerpt from one real call
 ```
 
-### `wf` commands
+### `weft` commands
 
 ```bash
-wf run <brief>                      # the worker implements; results go back to the planner
-wf run <brief> --review             # implement + tests + independent review
-wf run --resume <run-dir> <note>    # continue that run's worker session: rework, or finish after a timeout
-wf review <brief>                   # independent review of whatever the brief names: changes, existing code, a plan, experimental claims, a document
-                                    # nothing named: all changes in the working tree against HEAD; runs no tests
-wf review --resume <run-dir> <note> # follow-up review: the same reviewer only checks last round's problems
-wf ask <prompt-file>                # any question that isn't a review, read-only; --resume asks a follow-up
-wf log <run-dir-name>               # when a run seems stuck: running or stopped, its latest activity, and its last 10 actions
-wf init [--track|--no-track] [--backends cc,codex,cursor]
-wf add [name] [--from source]         # install an optional tool; lists them without a name
-wf hook session-start|prompt        # called by the agents' hooks; you don't run it by hand
+weft run <brief>                      # the worker implements; results go back to the planner
+weft run <brief> --review             # implement + tests + independent review
+weft run --resume <run-dir> <note>    # continue that run's worker session: rework, or finish after a timeout
+weft review <brief>                   # independent review of whatever the brief names: changes, existing code, a plan, experimental claims, a document
+                                      # nothing named: all changes in the working tree against HEAD; runs no tests
+weft review --resume <run-dir> <note> # follow-up review: the same reviewer only checks last round's problems
+weft ask <prompt-file>                # any question that isn't a review, read-only; --resume asks a follow-up
+weft log <run-dir-name>               # when a run seems stuck: running or stopped, its latest activity, and its last 10 actions
+weft init [--track|--no-track] [--backends cc,codex,cursor]
+weft add [name] [--from source]         # install an optional tool; lists them without a name
+weft hook session-start|prompt        # called by the agents' hooks; you don't run it by hand
 ```
 
 `run` / `review` / `ask` print only the run directory name and each call's full reply. A failed or timed-out call adds the reason and its last few actions; files of the owner that the worker changed are listed.
@@ -188,12 +197,12 @@ Each `run` / `review` / `ask` keeps its outputs in `.workflow/scratchpad/runs/<t
 | `worker.md` | The worker's report (its own account; the planner verifies it) |
 | `review.md`, `ask.md` | The review sheet; the reply to a question |
 | `test.log` | Test output (with `run --review`) |
-| `run.json` | The `wf` process ID and the model of each call, used by `--resume` and `wf log` |
+| `run.json` | The `weft` process ID and the model of each call, used by `--resume` and `weft log` |
 | `*-prompt.md`, `*.log` | The prompts actually sent (including the brief) and the raw output streams (you can `tail -f` them) |
 
 Exit codes: 0 means every call finished normally (not that the work passed); 2 means a call failed. The planner makes the final call: green tests only prove that the assertions that ran hold.
 
-**Overreach check**: before and after the worker runs, `wf` compares the owner-authored files (`.workflow/decisions/`, `architecture.md`, `.workflow/skills/`, `AGENTS.md`); anything the worker changed is listed in the output. Changes that existed before dispatch don't count.
+**Overreach check**: before and after the worker runs, `weft` compares the owner-authored files (`.workflow/decisions/`, `architecture.md`, `.workflow/skills/`, `AGENTS.md`); anything the worker changed is listed in the output. Changes that existed before dispatch don't count.
 
 **Read-only**: cursor uses its read-only mode; claude, pi, and agy have editing tools disabled but keep the shell; codex is constrained by the prompt. None of them run in a sandbox.
 
@@ -211,7 +220,7 @@ When you continue earlier work, the next session starts by reading that session'
 your-project/
 ├── AGENTS.md                    # root instructions: tool conventions + doc router
 ├── .workflow/
-│   ├── kit/                     # copy of the kit (overwritten on every wf init)
+│   ├── kit/                     # copy of the kit (overwritten on every weft init)
 │   │   ├── discipline.md  adr.md
 │   │   ├── skills/{grill,planner,finishing,cleaning,holistic}/
 │   │   └── workflow.env.example
@@ -235,7 +244,7 @@ Both modes produce the same files. The only difference is what's written to `.gi
 | track (default) | `.workflow/kit/`, `workflow.env`, `scratchpad/`, backend entry dirs, `.codex/hooks.json` | `AGENTS.md`, `decisions/`, `architecture.md`, `TODO.md`, `.workflow/skills/` |
 | `--no-track` | All of `.workflow/`, `AGENTS.md`, backend entry dirs, `.codex/hooks.json` | Nothing |
 
-In no-track mode your ADRs exist only on your machine; if you lose them, they're gone. To switch modes, re-run `wf init` with `--track` or `--no-track`. The exclude block is rewritten every time.
+In no-track mode your ADRs exist only on your machine; if you lose them, they're gone. To switch modes, re-run `weft init` with `--track` or `--no-track`. The exclude block is rewritten every time.
 
 ### Backend entries (`--backends`)
 
@@ -245,9 +254,9 @@ In no-track mode your ADRs exist only on your machine; if you lose them, they're
 | `codex` | one symlink per skill under `.agents/skills/`; hooks in `.codex/hooks.json` |
 | `cursor` | Cursor reads `.claude`/`.agents`, so no entry of its own; if cursor is the only backend, it borrows `.claude/skills` |
 
-Skills come from two sources: the kit's `.workflow/kit/skills` and the project's `.workflow/skills`. The entry directory belongs to the project: each skill from either source gets a relative symlink in it, and you can still put other skills there directly. Rerunning `wf init` only manages the symlinks that point into those two sources: it adds new skills and removes ones whose source is gone, and leaves other entries alone; on a name clash the existing entry wins and `wf init` tells you. In hook config files, other entries keep their content and position; only the `wf hook` entries are replaced in place. If a hook config file is tracked by git (shared with a team), `wf init` leaves it alone and tells you how to add the hooks locally. The installed backends are recorded in the exclude block and reused on rerun.
+Skills come from two sources: the kit's `.workflow/kit/skills` and the project's `.workflow/skills`. The entry directory belongs to the project: each skill from either source gets a relative symlink in it, and you can still put other skills there directly. Rerunning `weft init` only manages the symlinks that point into those two sources: it adds new skills and removes ones whose source is gone, and leaves other entries alone; on a name clash the existing entry wins and `weft init` tells you. In hook config files, other entries keep their content and position; only the `weft hook` entries are replaced in place. If a hook config file is tracked by git (shared with a team), `weft init` leaves it alone and tells you how to add the hooks locally. The installed backends are recorded in the exclude block and reused on rerun.
 
-There's no uninstall command. To remove it by hand, delete `.workflow/kit/` (or all of `.workflow/`), the symlinks into `.workflow` under `.claude/skills` and `.agents/skills`, and the `wf hook` entries in the hook config. Then remove the lines from `ai-workflow BEGIN` to `END` in `.git/info/exclude`.
+There's no uninstall command. To remove it by hand, delete `.workflow/kit/` (or all of `.workflow/`), the symlinks into `.workflow` under `.claude/skills` and `.agents/skills`, and the `weft hook` entries in the hook config. Then remove the lines from `ai-workflow BEGIN` to `END` in `.git/info/exclude`.
 
 ---
 
@@ -255,15 +264,15 @@ There's no uninstall command. To remove it by hand, delete `.workflow/kit/` (or 
 
 ```text
 ai-workflow/
-├── pyproject.toml    # package definition; wf entry point
-├── wf/               # the command-line tool (standard library only)
+├── pyproject.toml    # package definition; weft entry point
+├── wf/               # the command-line tool
 │   ├── cli.py        # command entry and config loading
 │   ├── agent.py      # call primitive: five backends, timeout kills the process tree, extracts the final reply
 │   ├── dispatch.py   # run / review / ask / log: implementation, overreach check, tests, review, questions, progress
 │   ├── install.py    # init: project the kit, skill links, hook entries, ignore rules
 │   ├── tools.py      # add: the list of optional tools and their installation
 │   ├── hook.py       # hook: inject context at session start and on each prompt
-│   ├── kit/          # the workflow itself; wf init copies it into the project's .workflow/kit/
+│   ├── kit/          # the workflow itself; weft init copies it into the project's .workflow/kit/
 │   │   ├── discipline.md  adr.md
 │   │   ├── skills/   # grill / planner / finishing / cleaning / holistic (with brief template, worker and reviewer preambles and resume notes)
 │   │   └── workflow.env.example
@@ -281,4 +290,4 @@ ai-workflow/
 1. Change this repo only, never the `.workflow/kit/` copy inside a project.
 2. Before changing code in `wf/`, read `docs/failure-modes.md`.
 3. Run the tests before committing: `uv run --group dev pytest tests -q`.
-4. To update your machine: `uv tool install --reinstall .`, then re-run `wf init` in each project.
+4. To update your machine: `uv tool install --reinstall .`, then re-run `weft init` in each project.

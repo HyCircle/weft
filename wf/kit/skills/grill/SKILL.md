@@ -45,4 +45,4 @@ description: 和用户把一个设计、方案或决定问清楚再定下来：�
 - 计划与下一步进 TODO；要施工的交 `/planner` 写 brief；
 - 项目事实补进对应项目文档。
 
-设计面大、事后难改的方案，请用户拍板前先交 `wf review` 审一次（做法见 `.workflow/kit/skills/planner/SKILL.md`「独立审查」），brief 附 `intent.md`；涉及改设计的意见由用户定。
+设计面大、事后难改的方案，请用户拍板前先交 `weft review` 审一次（做法见 `.workflow/kit/skills/planner/SKILL.md`「独立审查」），brief 附 `intent.md`；涉及改设计的意见由用户定。

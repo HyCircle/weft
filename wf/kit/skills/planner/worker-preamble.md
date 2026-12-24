@@ -6,7 +6,7 @@
 - 只改授权的文件。`.workflow/decisions/`、`.workflow/architecture.md`、`.workflow/skills/`、`AGENTS.md` 由负责人写。不要 git commit。
 - 验证实际入口和行为；项目的测试命令是 `__TEST_CMD__`，跑与任务相关的部分。
 
-最终回复就是报告，由 wf 保存，不另写文件。简短写明：
+最终回复就是报告，由 weft 保存，不另写文件。简短写明：
 
 - 结果与证据：做了什么、产物和代码位置、跑了什么、哪些没验证。
 - 重要偏离：调整了哪项做法、依据；没有写无。

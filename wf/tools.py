@@ -1,11 +1,10 @@
-"""wf add:把可选工具装到本机。工具各在自己的仓,这里只记名字和地址。
+"""weft add:把可选工具装到本机。工具各在自己的仓,这里只记名字和地址。
 
 约定:工具是一个 Python 包,提供命令,包内 skill/ 目录是它的技能。
 """
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -16,12 +15,12 @@ TOOLS = {
 
 
 def listing() -> str:
-    return "\n".join(f"{name}  {about}" for name, (about, _) in TOOLS.items()) + "\n安装或更新:wf add <名字>"
+    return "\n".join(f"{name}  {about}" for name, (about, _) in TOOLS.items()) + "\n安装或更新:weft add <名字>"
 
 
 def _uv(*args: str) -> str:
     try:
-        p = subprocess.run(["uv", "tool", *args], stdout=subprocess.PIPE, text=True)
+        p = subprocess.run(["uv", "tool", *args], stdout=subprocess.PIPE, encoding="utf-8")
     except FileNotFoundError:
         sys.exit("✗ 没有找到 uv")
     if p.returncode:
@@ -35,7 +34,7 @@ def add(name: str, source: str | None) -> int:
         sys.exit(f"✗ 目录里没有 {name};用 --from 指定它的地址或本机目录\n{listing()}")
     _uv("install", "--reinstall", source or TOOLS[name][1])
     tools = _uv("dir")
-    skill = next(Path(tools, name).glob("lib/python*/site-packages/*/skill/SKILL.md"), None)
+    skill = next(Path(tools, name).glob("**/site-packages/*/skill/SKILL.md"), None)
     if not skill:
         sys.exit(f"✗ {name} 的命令已装好,但包里没有 skill/SKILL.md,技能未链接")
     homes = [h for h in (Path.home() / ".claude", Path.home() / ".codex") if h.is_dir()]
@@ -43,7 +42,7 @@ def add(name: str, source: str | None) -> int:
         sys.exit("✗ 命令已装好,但本机还没有 ~/.claude 或 ~/.codex,技能未链接;启动过 Claude Code 或 Codex 后重跑")
     for home in homes:
         link = home / "skills" / name
-        if link.is_symlink() and os.readlink(link).startswith(f"{tools}/"):
+        if link.is_symlink() and link.resolve().is_relative_to(Path(tools).resolve()):
             link.unlink()
         elif link.exists() or link.is_symlink():
             print(f"⚠ {link} 已被占用,技能未链接;移走它再重跑")

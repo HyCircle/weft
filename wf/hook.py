@@ -1,8 +1,8 @@
-"""wf hook:由 agent 的 hook 调用,把工作流上下文打印到标准输出,宿主把它加进会话。
+"""weft hook:由 agent 的 hook 调用,把工作流上下文打印到标准输出,宿主把它加进会话。
 
 session-start(会话开始、恢复、压缩后):本会话 UUID 与会话目录、已有工作笔记的路径、discipline 全文。
 prompt(每轮提问):workflow.env 里的每轮提醒 WF_REMINDER。
-不在装了工作流的 git 仓里、或在 wf 外呼的 worker / 审查员进程里时什么也不打印。
+不在装了工作流的 git 仓里、或在 weft 外呼的 worker / 审查员进程里时什么也不打印。
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ def _input() -> dict:
 
 
 def _root(cwd: str | None) -> Path | None:
-    p = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=cwd or None, capture_output=True, text=True)
+    p = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=cwd or None, capture_output=True, encoding="utf-8")
     root = Path(p.stdout.strip()) if p.returncode == 0 else None
     return root if root and (root / ".workflow/kit").is_dir() else None
 

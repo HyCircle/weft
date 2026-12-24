@@ -5,12 +5,12 @@
 
 ## 项目工具约定
 
-具体命令与模型档位是**单机 / 项目级配置**,唯一改 workflow.env(本地忽略,换项目 / 换模型只动那一处)。`wf` 命令从它取默认值。**当前项目栈:Python 3.10+ 标准库 + uv**,测试 `uv run --group dev pytest tests -q`。
+具体命令与模型档位是**单机 / 项目级配置**,唯一改 workflow.env(本地忽略,换项目 / 换模型只动那一处)。`weft` 命令从它取默认值。**当前项目栈:Python 3.10+ + uv,运行依赖只有 psutil**,测试 `uv run --group dev pytest tests -q`。
 
 本仓就是工作流的源头，运行时用的是自己的源码：
 
-- 命令一律写 `uv run wf …`。直接写 `wf` 用的是全局安装的版本，可能是旧版。
-- 机制只改 `wf/kit/`、`wf/seed/`；`.workflow/kit/` 是副本，改完源头后跑 `uv run wf init` 更新。
+- 命令一律写 `uv run weft …`。直接写 `weft` 用的是全局安装的版本，可能是旧版。
+- 机制只改 `wf/kit/`、`wf/seed/`；`.workflow/kit/` 是副本，改完源头后跑 `uv run weft init` 更新。
 
 ## 协作约定
 
@@ -26,7 +26,7 @@
 | 设计 | `docs/design.md` | 工作流的设计权威：取舍、边界、为什么这样做。本仓不另写 architecture 和 ADR | 改机制、改设计、需要全局判断时 |
 | 维护流程 | `docs/MAINTAINERS.md`、`docs/failure-modes.md` | 怎么改本仓；已知失效模式 | 见「协作约定」 |
 | TODO | `.workflow/TODO.md` | 下一步、等别人的事、已知问题。每条最多两行：做什么，卡在哪或为什么，加一个指针；不写进展和历史，状态变了重写这一条 | 接续之前的工作、找下一步时 |
-| 项目技能 | `.workflow/skills/<名>/SKILL.md` | 按任务类型的做法：步骤、坑、验证清单。`wf init` 链进各 agent 的技能入口，清单见下节 | 当前任务属于某个技能的类型时 |
+| 项目技能 | `.workflow/skills/<名>/SKILL.md` | 按任务类型的做法：步骤、坑、验证清单。`weft init` 链进各 agent 的技能入口，清单见下节 | 当前任务属于某个技能的类型时 |
 | 会话归档 | `.workflow/scratchpad/_archive/` | finishing 写的历史会话记录(本机保留、忽略)；`old/` 是 cleaning 处理过的。都是当时的说法，与现状不一致时以现状为准 | 接续某次会话、用户要求或需要追溯时 |
 | workflow.env | `.workflow/workflow.env` | 本机命令、模型档与每轮提醒 `WF_REMINDER`(忽略) | 跑命令、派单时 |
 | 会话目录 | `.workflow/scratchpad/<会话 UUID>/` | 本会话的工作笔记、brief、审查结果等(忽略)；UUID 由 hook 注入，没有就用宿主给的会话 ID | — |

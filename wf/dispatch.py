@@ -1,7 +1,7 @@
 """一次运行:施工(worker,可选跑测试与审查)、独立审查(review)或随意提问(ask);负责人读到的就是外呼的完整回复。
 
 产物放 .workflow/scratchpad/runs/<时间戳>/:每个角色的提示词(含 brief)、日志与回复,
-以及 run.json(wf 的进程号和各角色用的模型,供 --resume 续接与 wf log 判断状态)。
+以及 run.json(weft 的进程号和各角色用的模型,供 --resume 续接与 weft log 判断状态)。
 """
 
 from __future__ import annotations
@@ -9,14 +9,15 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
+import psutil
+
 from wf import KIT
-from wf.agent import call, last_steps, read_events, session_id
+from wf.agent import call, last_steps, read_events, run_logged, session_id
 
 # 负责人著作的文件;worker 改动它们属越界
 PROTECTED = (".workflow/decisions", ".workflow/architecture.md", ".workflow/skills", ".workflow/patterns", "AGENTS.md")
@@ -43,20 +44,12 @@ def _load(root: Path, run: str) -> tuple[Path, dict]:
     return d, json.loads((d / "run.json").read_text(encoding="utf-8"))
 
 
-def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
 def progress(root: Path, run: str) -> str:
     """一次运行进行到哪:状态、最近一次动静在多久前、最近 10 个动作。"""
     d, info = _load(root, run)
     role = list(info["models"])[-1]
     log, now = d / f"{role}.log", time.time()
-    if _alive(info["pid"]):
+    if psutil.pid_exists(info["pid"]):
         started = (d / f"{role}-prompt.md").stat().st_mtime
         state = f"运行中:已 {(now - started) / 60:.0f} 分钟,最近一次动静在 {(now - log.stat().st_mtime) / 60:.0f} 分钟前"
     else:
@@ -120,13 +113,15 @@ class Run:
         if not cmd:
             self.sections.append(("测试", "未配置 WF_TEST_CMD,未运行"))
             return
+        log = self.dir / "test.log"
+        rc = run_logged(cmd, log=log, cwd=self.root, timeout=TIMEOUT_TEST, shell=True)
+        raw = log.read_bytes()
         try:
-            p = subprocess.run(cmd, shell=True, cwd=self.root, capture_output=True, text=True, timeout=TIMEOUT_TEST)
-            rc, out = p.returncode, p.stdout + p.stderr
-        except subprocess.TimeoutExpired as e:
-            rc, out = 124, f"{e.stdout or ''}{e.stderr or ''}\n<<<超时 {TIMEOUT_TEST} 秒>>>"
-        (self.dir / "test.log").write_text(out, encoding="utf-8")
-        result = f"`{cmd}` 通过" if rc == 0 else f"`{cmd}` 失败(退出码 {rc}),全文见 test.log\n" + "\n".join(out.splitlines()[-30:])
+            out = raw.decode("utf-8")
+        except UnicodeDecodeError:  # Windows 上 cmd 和不少程序按本地编码输出
+            out = raw.decode("mbcs" if os.name == "nt" else "utf-8", errors="replace")
+        why = f"超时 {TIMEOUT_TEST} 秒" if rc is None else f"退出码 {rc}"
+        result = f"`{cmd}` 通过" if rc == 0 else f"`{cmd}` 失败({why}),全文见 test.log\n" + "\n".join(out.splitlines()[-30:])
         self.sections.append(("测试", result))
 
     def finish(self) -> int:

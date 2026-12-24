@@ -1,3 +1,3 @@
-from wf.cli import main
+from wf.cli import entry
 
-raise SystemExit(main())
+raise SystemExit(entry())

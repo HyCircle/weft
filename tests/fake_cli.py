@@ -12,14 +12,18 @@ import sys
 import time
 from pathlib import Path
 
+if os.name == "nt":  # .cmd 启动:第一个参数是名字
+    del sys.argv[0]
 name = Path(sys.argv[0]).name
+sys.stdin.reconfigure(encoding="utf-8")
+sys.stdout.reconfigure(encoding="utf-8")
 mode = os.environ.get("FAKE_MODE", "ok")
 text = os.environ.get("FAKE_TEXT", "OK")
 stdin = sys.stdin.read() if name != "cursor-agent" else ""
-Path(os.environ["FAKE_RECORD"]).write_text(json.dumps({"argv": sys.argv, "stdin": stdin, "child": os.environ.get("WF_CHILD")}))
+Path(os.environ["FAKE_RECORD"]).write_text(json.dumps({"argv": sys.argv, "stdin": stdin, "child": os.environ.get("WF_CHILD")}), encoding="utf-8")
 
 for rel in filter(None, os.environ.get("FAKE_TOUCH", "").split(",")):
-    with open(rel, "a") as f:
+    with open(rel, "a", encoding="utf-8") as f:
         f.write("worker 改动\n")
 
 if name == "codex":
@@ -45,8 +49,8 @@ print(json.dumps({"type": "item.started", "item": {"type": "command_execution", 
       flush=True)
 print("half-line not json")
 if mode == "sleep":
-    child = subprocess.Popen(["sleep", "60"], start_new_session=True)
-    Path(os.environ["FAKE_CHILD_PIDFILE"]).write_text(str(child.pid))
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+    Path(os.environ["FAKE_CHILD_PIDFILE"]).write_text(str(child.pid), encoding="utf-8")
     time.sleep(60)
 elif mode == "none":
     sys.exit(1)
@@ -54,7 +58,7 @@ elif name == "codex":
     if mode == "error":
         print(json.dumps({"type": "turn.failed", "error": {"message": "boom"}}))
         sys.exit(1)
-    Path(sys.argv[sys.argv.index("-o") + 1]).write_text(text + "\n")
+    Path(sys.argv[sys.argv.index("-o") + 1]).write_text(text + "\n", encoding="utf-8")
     print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 1, "output_tokens": 2}}))
 elif name == "pi":  # 出错时退出码也是 0
     end = {"content": [], "stopReason": "error", "errorMessage": "boom"} if mode == "error" else {
