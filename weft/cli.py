@@ -45,6 +45,12 @@ def _model(spec: str, cfg: dict[str, str]) -> str:
     return spec
 
 
+def _terminated(*_) -> None:
+    """被终止时走正常退出,外呼进程得到清理。只认第一次:uv run 会把信号再转发一遍,第二次会打断清理。"""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    sys.exit(143)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="weft", description="半自动多 agent 开发工作流")
     ap.add_argument("--version", action="version", version=f"weft {version('weft')}")
@@ -56,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--track", dest="track", action="store_true", default=None,
                       help="ADR 等设计文件进 git(首次安装的默认)")
     mode.add_argument("--no-track", dest="track", action="store_false", help="整个 .workflow/ 与 AGENTS.md 都不进 git")
-    p.add_argument("--backends", help="逗号分隔:cc,codex,cursor(默认沿用已装的后端,首次为 cc)")
+    p.add_argument("--backends", help="逗号分隔:cc,codex,cursor,pi(默认沿用已装的后端,首次为 cc)")
 
     p = sub.add_parser("add", help="把可选工具和它的技能装到本机,重跑即更新;不带名字时列出")
     p.add_argument("name", nargs="?")
@@ -84,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
         from weft.install import init, installed_backends, installed_track
         root = _root(Path(a.path))
         backends = [b for b in a.backends.split(",") if b] if a.backends else installed_backends(root)
-        if bad := set(backends) - {"cc", "codex", "cursor"}:
+        if bad := set(backends) - {"cc", "codex", "cursor", "pi"}:
             sys.exit(f"✗ 未知后端: {', '.join(bad)}")
         track = installed_track(root) if a.track is None else a.track
         return init(root, track, backends)
@@ -117,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         model, session = load_session(root, a.resume, role)
     else:
         model, session = _model(a.model or ("worker" if role == "worker" else "review"), cfg), ""
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # 被终止时走正常退出,外呼进程得到清理
+    signal.signal(signal.SIGTERM, _terminated)
     run = Run(root, a.brief, cfg)
     if role == "worker":
         run.work(model, session)

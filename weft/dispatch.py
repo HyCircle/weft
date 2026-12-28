@@ -50,6 +50,8 @@ def progress(root: Path, run: str) -> str:
     role = list(info["models"])[-1]
     log, now = d / f"{role}.log", time.time()
     if psutil.pid_exists(info["pid"]):
+        if role == "worker" and (d / "worker.md").is_file() and (d / "test.log").is_file():
+            return f"test 运行中:最近一次动静在 {(now - (d / 'test.log').stat().st_mtime) / 60:.0f} 分钟前"
         started = (d / f"{role}-prompt.md").stat().st_mtime
         state = f"运行中:已 {(now - started) / 60:.0f} 分钟,最近一次动静在 {(now - log.stat().st_mtime) / 60:.0f} 分钟前"
     else:

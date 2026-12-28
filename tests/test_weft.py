@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -215,7 +216,7 @@ def test_init_projects_kit_entries_and_exclude(repo, capsys):
     assert start["command"].endswith(" hook session-start") and start["additionalContextLimit"] > 2500
     exclude = (repo / ".git/info/exclude").read_text(encoding="utf-8")
     assert exclude.count("ai-workflow BEGIN") == 1
-    for line in ("/.workflow/kit/", "/.workflow/workflow.env", "/.cursor/", "/.codex/hooks.json", "/.claude/"):
+    for line in ("/.workflow/kit/", "/.workflow/workflow.env", "/.workflow/TODO.md", "/.cursor/", "/.codex/hooks.json", "/.claude/"):
         assert f"{line}\n" in exclude, line
     assert main(["init", str(repo), "--no-track", "--backends", "cc,codex,cursor"]) == 0
     (repo / ".workflow/skills/new-one").mkdir()
@@ -357,6 +358,21 @@ def test_init_in_a_linked_worktree(repo, tmp_path):
     assert status == "" and (tree / ".agents/skills/lead/SKILL.md").is_file()
 
 
+def test_init_pi_backend_skips_symlinks_and_hooks(repo):
+    assert main(["init", "--backends", "pi"]) == 0
+    assert (repo / ".workflow/kit/discipline.md").is_file()
+    assert not (repo / ".claude").exists() and not (repo / ".agents").exists() and not (repo / ".codex").exists()
+    assert main(["init"]) == 0  # 裸跑沿用 pi 后端,不冒出 .claude
+    assert not (repo / ".claude").exists()
+
+
+def test_switching_to_pi_keeps_existing_local_entries_excluded(repo):
+    assert main(["init", "--backends", "cc,codex,cursor"]) == 0
+    assert main(["init", "--backends", "pi"]) == 0
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, encoding="utf-8").stdout
+    assert ".claude" not in status and ".agents" not in status and ".codex/hooks.json" not in status
+
+
 def _output(capsys) -> tuple[Path, str]:
     out = capsys.readouterr().out
     return Path.cwd() / ".workflow/scratchpad/runs" / out.split("run: ")[1].split("(")[0], out
@@ -402,11 +418,12 @@ def test_terminating_wf_stops_the_agent(fake, repo, monkeypatch):
     pidfile = repo.parent / "pid"
     monkeypatch.setenv("FAKE_MODE", "sleep")
     monkeypatch.setenv("FAKE_CHILD_PIDFILE", str(pidfile))
-    p = subprocess.Popen([sys.executable, "-m", "weft", "run", str(brief)],
-                         env={**os.environ, "PYTHONPATH": str(Path(__file__).parents[1])}, stdout=subprocess.DEVNULL)
+    # 连同进程组一起结束时,uv run 会把信号再转发一遍,第二次不能打断清理
+    p = subprocess.Popen(["uv", "run", "--project", str(Path(__file__).parents[1]), "weft", "run", str(brief)],
+                         start_new_session=True, stdout=subprocess.DEVNULL)
     while not (pidfile.exists() and pidfile.read_text(encoding="utf-8")):
         time.sleep(0.05)
-    p.terminate()
+    os.killpg(p.pid, signal.SIGTERM)
     p.wait(timeout=10)
     time.sleep(0.2)
     assert not psutil.pid_exists(int(pidfile.read_text(encoding="utf-8")))
@@ -448,6 +465,11 @@ def test_log_tells_running_finished_and_stopped(fake, repo, capsys):
     old = time.time() - 600
     os.utime(run_dir / "review.log", (old, old))
     assert "review 运行中" in (out := log()) and "最近一次动静在 10 分钟前" in out  # 记的是本测试进程,还活着
+    # worker 已写完且 test.log 正在跑时显示 test 运行中
+    assert main(["run", str(brief)]) == 0
+    work_dir, _ = _output(capsys)
+    (work_dir / "test.log").write_text("running pytest\n", encoding="utf-8")
+    assert main(["log", work_dir.name]) == 0 and capsys.readouterr().out.startswith("test 运行中:")
     gone = subprocess.Popen([sys.executable, "-c", ""])
     gone.wait()
     info = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))

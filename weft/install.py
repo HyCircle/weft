@@ -118,7 +118,7 @@ def _exclude(root: Path, track: bool, backends: list[str], paths: list[str]) -> 
             inside = False
         elif not inside:
             kept.append(line)
-    ours = (["/.workflow/kit/", "/.workflow/workflow.env", "/.workflow/scratchpad/"]
+    ours = (["/.workflow/kit/", "/.workflow/workflow.env", "/.workflow/scratchpad/", "/.workflow/TODO.md"]
             if track else ["/.workflow/", "/AGENTS.md"])
     head = f"{BACKENDS}{','.join(backends)}"
     path.write_text("\n".join([*kept, BEGIN, head, *ours, *paths, END]) + "\n", encoding="utf-8")
@@ -157,8 +157,10 @@ def init(root: Path, track: bool, backends: list[str]) -> int:
             shutil.copyfile(src, dst)
             print(f"✓ 新建 {dst.relative_to(root)}")
 
-    # cursor 能读 .claude 与 .agents,只在它是唯一后端时借 .claude 入口
-    dirs = [ENTRY_DIRS[b] for b in backends if b in ENTRY_DIRS] or [".claude"]
+    # cursor 借 .claude 或 .agents,仅在缺少二者时建 .claude;pi 由扩展动态发现技能,不建软链和 hook
+    dirs = [ENTRY_DIRS[b] for b in backends if b in ENTRY_DIRS]
+    if not dirs and "cursor" in backends:
+        dirs = [".claude"]
     for d in dirs:
         _skills_entry(root, d)
     excluded = [f"/{d}/" for d in dirs]
@@ -171,6 +173,10 @@ def init(root: Path, track: bool, backends: list[str]) -> int:
         print("  Codex 首次使用前在 /hooks 里审阅并信任这两条 hook,项目也须是受信任项目")
     if "cursor" in backends:
         excluded.append("/.cursor/")
+    # 切换后端后,磁盘上仍留着的旧入口继续保留忽略,避免把本地软链或含本机路径的 hook 配置误提交
+    for line in _block(root):
+        if line in ("/.claude/", "/.agents/", "/.codex/hooks.json", "/.cursor/") and line not in excluded and (root / line.strip("/")).exists():
+            excluded.append(line)
     _exclude(root, track, backends, excluded)
     print(f"✓ 忽略规则写入 .git/info/exclude({'track' if track else 'no-track'})")
     print("下一步:在 .workflow/workflow.env 填测试命令与模型档;在 AGENTS.md「项目工具约定」填技术栈;"

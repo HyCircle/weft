@@ -1,0 +1,24 @@
+{
+  "name": "pi-weft",
+  "version": "0.7.2",
+  "description": "Native Pi package for the weft multi-agent development workflow",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "pi-package",
+    "weft",
+    "workflow"
+  ],
+  "peerDependencies": {
+    "@earendil-works/pi-agent-core": "*",
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./pi/extensions/index.ts"
+    ]
+  }
+}

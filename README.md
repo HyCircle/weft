@@ -18,7 +18,7 @@ weft 是一个命令行工具加一组 Markdown 写的技能，没有后台服�
 需要：
 
 - Linux、macOS 或 Windows（Windows 先看[下面的说明](#windows)），git，[uv](https://docs.astral.sh/uv/)，Python 3.10+
-- Claude Code 或 Codex，用来当主 agent；Cursor 也能用，但没有 hook
+- Claude Code、Codex 或 Pi，用来当主 agent；Cursor 也能用，但没有 hook
 - 要派单或审查的话，装好并登录对应的命令行工具：`claude`、`codex`、`cursor-agent`、`pi`、`agy`（Antigravity CLI）
 
 ```bash
@@ -26,7 +26,16 @@ uv tool install git+https://github.com/HyCircle/weft
 cd your-project
 weft init                        # 只用 Claude Code
 weft init --backends cc,codex    # Claude Code 和 Codex 都用
+weft init --backends pi          # 只用 Pi（不建 .claude/.agents 软链与 hook）
 ```
+
+用 Pi（`@earendil-works/pi-coding-agent` 1.11+）当主 agent 时，再装一次本仓的 Pi 原生包（全局装一次即可，只在受信任且初始化过 `.workflow/` 的仓库里激活）：
+
+```bash
+pi install git:github.com/HyCircle/weft
+```
+
+装好后在 Pi 里获得：自动发现技能、增量注入纪律与每轮 `WF_REMINDER`、压缩后提醒续读 `notes.md`、`/lead` `/grill` `/finishing` `/cleaning` `/holistic` 与 `/weft` 命令、在后台跑、完成后自动把结果交回对话的 `weft_run` / `weft_review` / `weft_ask` 工具（页脚看进度，`/weft stop` 停止；退出 Pi 或切换会话时会一并停掉），以及可以附评价的 `/grill` 选择卡片。升级用 `pi update`，卸载用 `pi remove git:github.com/HyCircle/weft`。
 
 然后做三件事：
 
@@ -91,15 +100,16 @@ weft init                         # 安装或升级到当前项目
 |---|---|---|
 | `AGENTS.md` | 项目约定，以及什么情况读什么文档 | 是 |
 | `.workflow/decisions/` | ADR：当前的设计决定和理由 | 是 |
-| `.workflow/architecture.md`、`.workflow/TODO.md` | 系统全局图；下一步和已知问题 | 是 |
+| `.workflow/architecture.md` | 系统全局图 | 是 |
 | `.workflow/skills/` | 项目自己的技能 | 是 |
+| `.workflow/TODO.md` | 下一步和已知问题 | 否 |
 | `.workflow/workflow.env` | 本机配置 | 否 |
 | `.workflow/scratchpad/` | 会话笔记、运行记录；`_archive/` 里是会话归档 | 否 |
 | `.workflow/kit/` | weft 自带的技能和纪律，升级时整个覆盖，不要在这里改 | 否 |
 
 `weft init` 还会在 `.claude/`、`.agents/` 里建技能软链，并登记两条 hook：会话开始时注入纪律和会话目录；每轮提问时注入 `workflow.env` 里的 `WF_REMINDER`，适合放「用中文交流」这类长会话里容易忘的要求。
 
-不想让这些文件进版本库，用 `weft init --no-track`：忽略规则写在 `.git/info/exclude`，不动你的 `.gitignore`。这时 ADR 和 `AGENTS.md` 只在你的机器上；已经提交过的文件不受影响，仍由 git 跟踪。归档在两种模式下都不进 git，需要的话自己备份。
+不想让这些文件进版本库，用 `weft init --no-track`：忽略规则写在 `.git/info/exclude`，不动你的 `.gitignore`。这时 ADR 和 `AGENTS.md` 只在你的机器上；已经提交过的文件不受影响，仍由 git 跟踪。归档和 TODO 在两种模式下都不进 git，需要的话自己备份。
 
 ## 可选工具
 

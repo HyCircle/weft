@@ -38,12 +38,13 @@ tags: [cli, install]
 
 - kit 复制进项目，不用指向源头的共享软链：否则每个项目都被动跟着源头变。机制只在本仓改，不从项目里的副本抓回来。
 - hook 只放短小、每次都该在场的内容；工作笔记可能很长，只给路径。纪律由 hook 注入而不写进 `AGENTS.md`，因为它要随 `weft init` 更新，而 `AGENTS.md` 归项目。
+- TODO 和归档一样只留在本机：它常改，又常指向归档和本机情况，提交出去别人用不上。代价是没有历史和远程备份，长期要用的内容放进 ADR 和 architecture。
 - 重跑时原位替换自己的 hook 条目：Codex 按位置记录信任，挪动会让别的 hook 失去信任。配置文件已被 git 跟踪时不写，只提示手动添加。
 - 两家的 hook 命令分开生成：Windows 上 Claude Code 用 Git Bash，Codex 用 PowerShell。
 - 可选工具各自成仓，本仓只记名字和地址，kit 不提具体工具，什么时候用由工具自己的技能说明。不用 git 子模块，那样工具每更新一次本仓就要跟着提交。
 - 命令名在三个系统上都不能与自带程序重名(Windows 连同 `PATHEXT` 里的扩展名一起查)；原名 `wf` 会先找到防火墙控制台 `WF.msc`。
 
-**不做**：可变的安装路径、no-track 时另建独立 git 仓、给 Cursor 单建技能入口、git 钩子，以及插件、npm、Docker 包装。
+**不做**：可变的安装路径、no-track 时另建独立 git 仓、给 Cursor 单建技能入口、git 钩子，以及把 `weft` 包装成 npm/Docker 服务（Pi 宿主的原生适配包见 ADR-0003）。
 
 ## 备选与失效模式
 

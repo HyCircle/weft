@@ -18,7 +18,7 @@ weft is a command-line tool plus a set of skills written in Markdown, with no ba
 You need:
 
 - Linux, macOS, or Windows (read [the notes below](#windows) first), git, [uv](https://docs.astral.sh/uv/), and Python 3.10+
-- Claude Code or Codex as the main agent. Cursor works too, but without hooks
+- Claude Code, Codex, or Pi as the main agent. Cursor works too, but without hooks
 - To hand off work or run reviews: the matching command-line tools, installed and logged in: `claude`, `codex`, `cursor-agent`, `pi`, `agy` (Antigravity CLI)
 
 ```bash
@@ -26,7 +26,16 @@ uv tool install git+https://github.com/HyCircle/weft
 cd your-project
 weft init                        # Claude Code only
 weft init --backends cc,codex    # both Claude Code and Codex
+weft init --backends pi          # Pi only (no .claude/.agents symlinks or hooks)
 ```
+
+When using Pi (`@earendil-works/pi-coding-agent` 1.11+) as the main agent, also install the Pi package from this repo once (activates only inside trusted git repos initialized with `.workflow/`):
+
+```bash
+pi install git:github.com/HyCircle/weft
+```
+
+This adds automatic skill discovery, incremental rule & per-turn `WF_REMINDER` injection, post-compaction `notes.md` recovery, `/lead` `/grill` `/finishing` `/cleaning` `/holistic` and `/weft` commands, `weft_run` / `weft_review` / `weft_ask` tools that run in the background and hand their results back to the conversation (progress in the footer, `/weft stop` to stop one; quitting Pi or switching sessions stops them too), and `/grill` selection cards that take comments. Upgrade with `pi update`, remove with `pi remove git:github.com/HyCircle/weft`.
 
 Then do three things:
 
@@ -91,15 +100,16 @@ weft init                         # install into or upgrade the current project
 |---|---|---|
 | `AGENTS.md` | Project conventions, and which document to read when | Yes |
 | `.workflow/decisions/` | ADRs: the current design decisions and the reasons for them | Yes |
-| `.workflow/architecture.md`, `.workflow/TODO.md` | A map of the whole system; next steps and known issues | Yes |
+| `.workflow/architecture.md` | A map of the whole system | Yes |
 | `.workflow/skills/` | The project's own skills | Yes |
+| `.workflow/TODO.md` | Next steps and known issues | No |
 | `.workflow/workflow.env` | Settings for this machine | No |
 | `.workflow/scratchpad/` | Session notes and run records; session archives are in `_archive/` | No |
 | `.workflow/kit/` | The skills and rules that come with weft. Overwritten on upgrade, so don't edit them here | No |
 
 `weft init` also creates symlinks to the skills in `.claude/` and `.agents/`, and registers two hooks. At session start one injects the rules and the session directory. On every prompt the other injects `WF_REMINDER` from `workflow.env`, a good place for something long sessions tend to forget, such as which language to use.
 
-To keep all of this out of version control, use `weft init --no-track`. The ignore rules go into `.git/info/exclude`; your `.gitignore` is not touched. ADRs and `AGENTS.md` then exist only on your machine; files you have already committed stay tracked. Archives are never in git in either mode, so back them up yourself if you need them.
+To keep all of this out of version control, use `weft init --no-track`. The ignore rules go into `.git/info/exclude`; your `.gitignore` is not touched. ADRs and `AGENTS.md` then exist only on your machine; files you have already committed stay tracked. Archives and the TODO are never in git in either mode, so back them up yourself if you need them.
 
 ## Optional tools
 

@@ -14,6 +14,7 @@
 | `weft/agent.py` | 外呼一次模型 CLI：拼命令行、解析事件流、超时后结束进程树 |
 | `weft/dispatch.py` | 一次运行：施工、越界检查、测试、审查、提问、续接、查进度 |
 | `weft/install.py`、`weft/hook.py`、`weft/tools.py` | 安装与升级；hook 注入；可选工具的名字和地址 |
+| `package.json`、`pi/extensions/` | Pi 宿主原生适配包(ADR-0003)：动态发现技能、无缓存损耗注入、压缩恢复、后台运行的 `weft_*` 工具、`grill_ask` 卡片、斜杠命令与状态栏 |
 | `tests/` | 走真实入口的端到端测试，只把模型 CLI 换成 `fake_cli.py` |
 
 ## 工作闭环
@@ -46,7 +47,7 @@ holistic   (按需)通读 architecture、ADR 与关键代码 → 整体方案 �
 
 - 整个覆盖 `.workflow/kit/`；`workflow.env` 和 `AGENTS.md` 只在缺少时新建。
 - 按所选后端，在 `.claude/skills`(Claude Code)、`.agents/skills`(Codex)里给 kit 技能和项目技能各建一条相对软链，其他条目不动。
-- 在 `.claude/settings.local.json`、`.codex/hooks.json` 登记两条 `weft hook`；配置文件已被 git 跟踪时跳过并提示。Cursor 不登记，靠 `AGENTS.md` 开头那句话读纪律。
+- 在 `.claude/settings.local.json`、`.codex/hooks.json` 登记两条 `weft hook`；配置文件已被 git 跟踪时跳过并提示。Cursor 不登记，靠 `AGENTS.md` 开头那句话读纪律。Pi 宿主用同仓 Pi Package（`pi install`）动态发现 `.workflow/kit/skills` 与 `.workflow/skills` 并注入上下文，`weft init --backends pi` 不建技能软链和 hook。
 - 把忽略规则写进 `.git/info/exclude`；track 与 no-track 只差忽略的范围。
 
 会话开始、恢复和压缩后，hook 注入会话 UUID、会话目录、纪律全文，以及已有工作笔记的路径；每轮提问注入 `WF_REMINDER`。
