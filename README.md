@@ -119,7 +119,7 @@ weft init                         # 安装或升级到当前项目
 
 - 在系统设置里打开「开发者模式」，否则建不了软链。
 - git 用 Git for Windows，Claude Code 靠它自带的 bash 执行 hook。
-- 外呼用 `claude`、`codex` 或 `agy`，都实测过。`pi` 没用真实程序测过，`cursor-agent` 不支持；默认的施工模型是 cursor，记得换掉。
+- 外呼用 `claude`、`codex`、`agy` 或 `pi`，都用真实程序测过，其中 `pi` 只测过 `weft ask`。`cursor-agent` 不支持；默认的施工模型是 cursor，记得换掉。
 - 同一个项目目录不要在 Windows 和 WSL 里混用，各克隆一份。
 - 手动停止运行中的 weft 用 `taskkill /T /F /PID <进程号>`。只结束 `weft.exe`，它调用的模型还会继续跑。
 

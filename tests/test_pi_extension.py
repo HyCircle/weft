@@ -21,8 +21,8 @@ def _find_pi_index_js() -> Path | None:
     pi_bin = shutil.which("pi")
     if not pi_bin:
         return None
-    cur = Path(pi_bin).resolve()
-    for parent in (cur, *cur.parents):
+    cur = Path(pi_bin).resolve()  # npm 在 Linux、macOS 上建软链,在 Windows 上建 .cmd,包在旁边的 node_modules 里
+    for parent in (cur, *cur.parents, cur.parent / "node_modules/@earendil-works/pi-coding-agent"):
         pkg = parent / "package.json"
         if pkg.is_file():
             try:
@@ -40,7 +40,7 @@ PI_INDEX = _find_pi_index_js()
 JS_HARNESS = r"""
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -178,12 +178,6 @@ mkdirSync(agentDir, { recursive: true });
   process.env.FAKE_MODE = "sleep";
   const pidfile = join(work, "child.pid");
   process.env.FAKE_CHILD_PIDFILE = pidfile;
-  const ac = new AbortController();
-  setTimeout(() => ac.abort(), 800);
-  const abortRes = await weftRunTool.execute("tc2", { brief: briefPath }, ac.signal, undefined, toolCtx);
-  delete process.env.FAKE_MODE;
-  assert.equal(abortRes.details.stopped, true);
-  assert.ok(abortRes.content[0].text.includes("已被停止"));
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   const waitFor = async (what, check) => {
     for (let i = 0; i < 100; i++) {
@@ -192,6 +186,15 @@ mkdirSync(agentDir, { recursive: true });
     }
     assert.fail(`等不到: ${what}`);
   };
+  const childStarted = () => existsSync(pidfile) && readFileSync(pidfile, "utf-8") !== "";
+  const ac = new AbortController();
+  const aborting = weftRunTool.execute("tc2", { brief: briefPath }, ac.signal, undefined, toolCtx);
+  await waitFor("外呼的子进程启动", childStarted);
+  ac.abort();
+  const abortRes = await aborting;
+  delete process.env.FAKE_MODE;
+  assert.equal(abortRes.details.stopped, true);
+  assert.ok(abortRes.content[0].text.includes("已被停止"));
   await waitFor("取消后外呼的子进程退出", () => !alive(Number(readFileSync(pidfile, "utf-8"))));
 
   // 后台派单与压缩恢复:真实的 agent 循环,只把模型换成 Pi 自带的假模型
@@ -257,7 +260,7 @@ mkdirSync(agentDir, { recursive: true });
     writeFileSync(pidfile, "");
     requests.length = 0;
     await s.prompt("再派一单");
-    await waitFor("外呼的子进程启动", () => readFileSync(pidfile, "utf-8") !== "");
+    await waitFor("外呼的子进程启动", childStarted);
     delete process.env.FAKE_MODE;
     await s.extensionRunner.emit({ type: "session_shutdown", reason: "quit" });
     await waitFor("关闭后外呼的子进程退出", () => !alive(Number(readFileSync(pidfile, "utf-8"))));

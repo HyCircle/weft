@@ -119,7 +119,7 @@ To keep all of this out of version control, use `weft init --no-track`. The igno
 
 - Turn on Developer Mode in the system settings; symlinks can't be created without it.
 - Use Git for Windows: Claude Code runs hooks in the bash that comes with it.
-- For calls use `claude`, `codex`, or `agy`, all tested on Windows. `pi` has not been tested with the real program, and `cursor-agent` is not supported; the default worker is a cursor model, so change it.
+- For calls use `claude`, `codex`, `agy`, or `pi`, all tested on Windows with the real programs, though `pi` only with `weft ask`. `cursor-agent` is not supported; the default worker is a cursor model, so change it.
 - Don't share one project directory between Windows and WSL. Clone it once for each.
 - To stop a running weft by hand, use `taskkill /T /F /PID <pid>`. If you end only `weft.exe`, the model it called keeps running.
 
